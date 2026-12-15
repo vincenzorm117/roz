@@ -3,19 +3,19 @@ import Foundation
 // [Step] Drop the program name so only the user's arguments remain
 let arguments = Array(CommandLine.arguments.dropFirst())
 
-// [Step] Read the global `-d`/`--dir` options, which must come right after `roz`
-let directories: [String]
+// [Step] Read the global `-d`/`--dir` option, which must come right after `roz`
+let directory: String?
 let commandArguments: [String]
 do {
-    (directories, commandArguments) = try parseDirectoryOptions(arguments)
+    (directory, commandArguments) = try parseDirectoryOption(arguments)
 } catch let error as UsageError {
     // [Case] If the options are malformed or misplaced, report it and exit with a usage error
     printError(error.message)
     exit(2)
 }
 
-// [Case] If a `-d` directory can't be entered, exit without running anything
-guard enterDirectories(directories) else {
+// [Case] If a `-d` directory was given but can't be entered, exit without running anything
+if let directory, !enterDirectory(directory) {
     exit(1)
 }
 
