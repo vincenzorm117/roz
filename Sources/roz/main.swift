@@ -23,4 +23,7 @@ switch invocation.command {
 case .list(let tags):
     // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
     exit(runList(tags: tags))
+case .set(let tags, let files):
+    // [Case] `set`: add the given tags to the given files
+    exit(runSet(tags: tags, files: files))
 }
