@@ -8,8 +8,17 @@ struct UsageError: Error {
 /// The global options given right after `roz`, plus the arguments that follow
 /// them. Parsed once in `main.swift` and passed whole to the functions that need it.
 struct GlobalOptions {
-    /// The `-d`/`--dir` directory, exactly as typed, or `nil` when none was given.
-    var directory: String?
+    /// The directory Roz works in, and whether `-d`/`--dir` put it there.
+    struct Directory {
+        /// The `-d`/`--dir` value exactly as typed, or the directory Roz was
+        /// run from when no `-d` was given.
+        var path: String
+
+        /// Whether `-d`/`--dir` was given on the command line.
+        var wasGiven: Bool
+    }
+
+    var directory: Directory
 
     /// The arguments after the global options: the subcommand and its arguments.
     var commandArguments: [String]
@@ -23,7 +32,13 @@ struct GlobalOptions {
 func parseDirectoryOption(_ arguments: [String]) throws -> GlobalOptions {
     // [Case] If there are no arguments, there's no directory and nothing else to read
     guard let first = arguments.first else {
-        return GlobalOptions(directory: nil, commandArguments: [])
+        return GlobalOptions(
+            directory: GlobalOptions.Directory(
+                path: FileManager.default.currentDirectoryPath,
+                wasGiven: false
+            ),
+            commandArguments: []
+        )
     }
 
     let directory: String?
@@ -62,24 +77,31 @@ func parseDirectoryOption(_ arguments: [String]) throws -> GlobalOptions {
         throw UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
     }
 
-    return GlobalOptions(directory: directory, commandArguments: rest)
+    // [Step] Fall back to the directory Roz was run from when no `-d` was given
+    return GlobalOptions(
+        directory: GlobalOptions.Directory(
+            path: directory ?? FileManager.default.currentDirectoryPath,
+            wasGiven: directory != nil
+        ),
+        commandArguments: rest
+    )
 }
 
 /// Changes the working directory into the `-d` directory, if one was given.
 /// Returns `false` after printing an error if it can't be entered.
 func enterDirectory(_ options: GlobalOptions) -> Bool {
-    // [Case] If no `-d` directory was given, stay in the current directory
-    guard let directory = options.directory else {
+    // [Case] If no `-d` directory was given, Roz is already in the right directory
+    guard options.directory.wasGiven else {
         return true
     }
 
     // [Step] Expand a leading `~`, which the shell doesn't do in the `--dir=~/x` form
-    let path = (directory as NSString).expandingTildeInPath
+    let path = (options.directory.path as NSString).expandingTildeInPath
 
     // [Case] If the directory doesn't exist, isn't a directory, or can't be entered, report why
     if chdir(path) != 0 {
         let reason = String(cString: strerror(errno))
-        printError("-d \(directory): \(reason)")
+        printError("-d \(options.directory.path): \(reason)")
         return false
     }
 
