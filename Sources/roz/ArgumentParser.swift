@@ -55,38 +55,63 @@ func parseArguments(_ arguments: [String]) throws -> Invocation {
 /// Returns the directory, or `nil` without consuming anything when the next
 /// argument isn't `-d`/`--dir`.
 func parseDirectory(_ arguments: inout ArraySlice<String>) throws -> String? {
-    // [Case] If the next argument isn't any form of `-d`/`--dir`, leave it for the command
-    guard let option = arguments.first, let match = option.wholeMatch(of: directoryOptionPattern) else {
+    // [Case] If the next argument isn't `-d`/`--dir`, leave it for the command
+    guard let flag = try parseFlag(&arguments, names: directoryFlagNames, takesValue: true),
+          let directory = flag.value else {
         return nil
-    }
-
-    // [Step] Consume the option; its name is `-d` or `--dir` without any `=value`
-    arguments.removeFirst()
-    let optionName = String(match.1)
-    let directory: String
-
-    if let value = match.2 {
-        // [Case] `=` form: the directory is everything after the first `=`
-        directory = String(value)
-    } else {
-        // [Case] Space-separated form: the directory is the next argument
-        guard let value = arguments.popFirst() else {
-            throw UsageError(message: "\(option): missing directory (usage: roz -d <dir> ...)")
-        }
-        directory = value
-    }
-
-    // [Case] An empty directory, as in `-d=` or `-d ""`, is a usage error
-    if directory.isEmpty {
-        throw UsageError(message: "\(option): missing directory (usage: roz -d <dir> ...)")
     }
 
     // [Case] A directory can't start with `-`; suggest `./` to reach one whose name does
     if directory.hasPrefix("-") {
-        throw UsageError(message: "\(optionName): directory can't start with '-' (try 'roz \(optionName) ./\(directory)')")
+        throw UsageError(message: "\(flag.name): directory can't start with '-' (try 'roz \(flag.name) ./\(directory)')")
     }
 
     return directory
+}
+
+/// A flag read by `parseFlag`: the name it was given as, and its value if it takes one.
+struct Flag {
+    /// The flag's name as typed, without any `=value`, such as `-d` or `--dir`.
+    let name: String
+
+    /// The flag's value, or `nil` for a flag that doesn't take one.
+    let value: String?
+}
+
+/// Reads one flag from the front of `arguments`, if it's one of `names`.
+///
+/// A flag that doesn't take a value is written alone (`-v`, `--verbose`). A flag
+/// that takes a value is written `-a value`, `-a=value`, `--dir value` or
+/// `--dir=value`. Returns `nil` without consuming anything when the next
+/// argument isn't one of `names`.
+func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValue: Bool) throws -> Flag? {
+    // [Case] If the next argument isn't one of these flags, leave it alone
+    guard let argument = arguments.first else {
+        return nil
+    }
+    let (name, equalsValue) = splitFlag(argument)
+    guard names.contains(name) else {
+        return nil
+    }
+
+    // [Step] Consume the flag
+    arguments.removeFirst()
+
+    // [Case] A flag without a value can't be given one with `=`
+    if !takesValue {
+        if equalsValue != nil {
+            throw UsageError(message: "\(name): doesn't take a value")
+        }
+        return Flag(name: name, value: nil)
+    }
+
+    // [Step] Take the value from after the `=`, or else from the next argument
+    guard let value = equalsValue ?? arguments.popFirst(), !value.isEmpty else {
+        // [Case] A missing or empty value, as in `-d`, `-d=` or `-d ""`, is a usage error
+        throw UsageError(message: "\(name): missing value")
+    }
+
+    return Flag(name: name, value: value)
 }
 
 /// `command = list-command ;`
@@ -143,7 +168,7 @@ func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
 /// The usage error for an option where none is allowed.
 private func unsupportedOptionError(_ option: String) -> UsageError {
     // [Case] A `-d` that isn't the first argument
-    if isDirectoryOption(option) {
+    if directoryFlagNames.contains(splitFlag(option).name) {
         return UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
     }
 
@@ -151,14 +176,16 @@ private func unsupportedOptionError(_ option: String) -> UsageError {
     return UsageError(message: "\(option): unknown option")
 }
 
-/// Matches every form of the `-d`/`--dir` option: `-d`, `--dir`, `-d=<dir>` and
-/// `--dir=<dir>`. Capture 1 is the option name; capture 2 is the value after the
-/// first `=`, or `nil` in the space-separated forms.
-private var directoryOptionPattern: Regex<(Substring, Substring, Substring?)> {
-    /(-d|--dir)(?:=(.*))?/
-}
+/// The names the `-d`/`--dir` flag can be given as.
+private let directoryFlagNames = ["-d", "--dir"]
 
-/// Whether an argument is any form of the `-d`/`--dir` option.
-private func isDirectoryOption(_ argument: String) -> Bool {
-    argument.wholeMatch(of: directoryOptionPattern) != nil
+/// Splits `--name=value` into its name and value. The value is `nil` when there's no `=`.
+private func splitFlag(_ argument: String) -> (name: String, value: String?) {
+    // [Case] No `=`: the whole argument is the name
+    guard let equals = argument.firstIndex(of: "=") else {
+        return (argument, nil)
+    }
+
+    // [Step] Split at the first `=`, so the value can itself contain `=`
+    return (String(argument[..<equals]), String(argument[argument.index(after: equals)...]))
 }
