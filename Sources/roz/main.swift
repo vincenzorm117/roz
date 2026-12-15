@@ -29,4 +29,7 @@ case .set(let tags, let files):
 case .tags:
     // [Case] `tags`: list every tag in use, with counts
     exit(runTags())
+case .clear(let files):
+    // [Case] `clear`: remove every tag from the given files
+    exit(runClear(files: files))
 }

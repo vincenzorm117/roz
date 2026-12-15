@@ -11,14 +11,8 @@ func runSet(tags: [String], files: [String]) -> Int32 {
         return 2
     }
 
-    // [Step] Find the files that don't exist; a symlink is followed, so a broken one counts as missing
-    let missing = files.filter { !FileManager.default.fileExists(atPath: $0) }
-
-    // [Case] If any file is missing, report each one and tag nothing
-    if !missing.isEmpty {
-        for file in missing {
-            printError("set: \(file): No such file or directory")
-        }
+    // [Case] If any file is missing, tag nothing (each missing file was already reported)
+    if !allFilesExist(files, for: "set") {
         return 1
     }
 
@@ -58,4 +52,19 @@ private func addTags(_ tags: [String], to path: String) throws {
 
     // [Step] Write the names back through NSURL, since URLResourceValues can only set tags on macOS 26 and later
     try (url as NSURL).setResourceValue(names, forKey: .tagNamesKey)
+}
+
+/// Whether every file in `files` exists, reporting each one that doesn't as
+/// `roz: <command>: <file>: No such file or directory`. A symlink is followed,
+/// so a broken one counts as missing.
+func allFilesExist(_ files: [String], for command: String) -> Bool {
+    // [Step] Find the files that don't exist
+    let missing = files.filter { !FileManager.default.fileExists(atPath: $0) }
+
+    // [Step] Report each missing file
+    for file in missing {
+        printError("\(command): \(file): No such file or directory")
+    }
+
+    return missing.isEmpty
 }
