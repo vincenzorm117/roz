@@ -6,12 +6,24 @@ private let tagsAttribute = "com.apple.metadata:_kMDItemUserTags"
 
 /// `roz set <tag> [<tag> ...] -- <file> [<file> ...]`: adds the tags to each file,
 /// keeping the tags (and their colors) it already has. A tag the file already
-/// has, in any case, is left as it is. Returns the exit code.
+/// has, in any case, is left as it is. Every file must exist before any is
+/// tagged. Returns the exit code.
 func runSet(tags: [String], files: [String]) -> Int32 {
     // [Case] A tag can't contain a newline, since that separates a tag's name from its color
     if let bad = tags.first(where: { $0.contains("\n") }) {
         printError("set: tag can't contain a newline: \(bad.debugDescription)")
         return 2
+    }
+
+    // [Step] Find the files that don't exist; a symlink counts as existing even if its target doesn't
+    let missing = files.filter { !fileExists($0) }
+
+    // [Case] If any file is missing, report each one and tag nothing
+    if !missing.isEmpty {
+        for file in missing {
+            printError("set: \(file): No such file or directory")
+        }
+        return 1
     }
 
     var exitCode: Int32 = 0
@@ -29,6 +41,12 @@ func runSet(tags: [String], files: [String]) -> Int32 {
 
     // [Step] Exit with 1 if any file couldn't be tagged, otherwise 0
     return exitCode
+}
+
+/// Whether something exists at `path`. Doesn't follow a symlink, matching how tags are written.
+private func fileExists(_ path: String) -> Bool {
+    var info = stat()
+    return lstat(path, &info) == 0
 }
 
 /// Adds `tags` to the file at `path`, skipping any it already has (ignoring case).
