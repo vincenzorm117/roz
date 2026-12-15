@@ -196,25 +196,16 @@ func parseTagsCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     return .tags
 }
 
-/// `clear-command = "clear" , { word } , [ "--" , { file } ] ;` with at least one file.
+/// `clear-command = "clear" , file , { file } ;`
 ///
-/// Every argument is a file. Before `--` a file can't start with `-`, since that
-/// would be an option; after `--` it can. To filter by a tag named `clear`, use
-/// `roz ls clear`.
+/// Every argument after `clear` is a file, even one starting with `-`, so
+/// `clear` takes no options. To filter by a tag named `clear`, use `roz ls clear`.
 func parseClear(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Step] Consume the `clear` keyword
     arguments.removeFirst()
 
-    // [Step] Read files up to an optional `--`
-    var files: [String] = []
-    while let next = arguments.first, next != "--" {
-        files.append(try parseWord(&arguments))
-    }
-
-    // [Case] If there's a `--`, consume it and read everything after it as files, even names starting with `-`
-    if arguments.popFirst() == "--" {
-        files += try parseFiles(&arguments)
-    }
+    // [Step] Read every remaining argument as a file
+    let files = try parseFiles(&arguments)
 
     // [Case] At least one file is required
     if files.isEmpty {
@@ -227,7 +218,7 @@ func parseClear(_ arguments: inout ArraySlice<String>) throws -> Command {
 /// `{ file }`: reads every remaining argument as a file path.
 ///
 /// `file = ? any non-empty argument ? ;`. Unlike a word, a file can start with
-/// `-`, since it always comes after `--`.
+/// `-`, since it always comes after `--` or `clear`.
 func parseFiles(_ arguments: inout ArraySlice<String>) throws -> [String] {
     // [Step] Read paths until the arguments run out
     var files: [String] = []
