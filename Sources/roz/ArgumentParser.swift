@@ -89,32 +89,23 @@ func parseDirectory(_ arguments: inout ArraySlice<String>) throws -> String? {
     return directory
 }
 
-/// `command = list-command | list-shorthand ;`
+/// `command = list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Case] `ls` starts a list command
+    // [Step] `ls` is the only command, and it can be written without the keyword
+    return try parseList(&arguments, directoryWasGiven: directoryWasGiven)
+}
+
+/// `list-command = [ "ls" ] , { tag } ;`
+///
+/// The `ls` keyword is optional: `roz [<tag> ...]` is shorthand for
+/// `roz ls [<tag> ...]`. To filter by a tag named `ls`, use `roz ls ls`.
+func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+    // [Case] If the `ls` keyword was given, consume it
     if arguments.first == "ls" {
-        return try parseList(&arguments, directoryWasGiven: directoryWasGiven)
+        arguments.removeFirst()
     }
 
-    // [Case] Anything else, including no arguments at all, is the shorthand for `ls`
-    return try parseListShorthand(&arguments, directoryWasGiven: directoryWasGiven)
-}
-
-/// `list-command = "ls" , { tag } ;`
-func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Consume the `ls` keyword
-    arguments.removeFirst()
-
     // [Step] Read every remaining argument as a tag
-    return .list(tags: try parseTags(&arguments, directoryWasGiven: directoryWasGiven))
-}
-
-/// `list-shorthand = { tag } ;`
-///
-/// `roz [<tag> ...]` is shorthand for `roz ls [<tag> ...]`. To filter by a tag
-/// named `ls`, use the explicit form: `roz ls ls`.
-func parseListShorthand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Read every remaining argument as a tag, exactly as `ls` does
     return .list(tags: try parseTags(&arguments, directoryWasGiven: directoryWasGiven))
 }
 
