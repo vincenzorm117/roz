@@ -4,10 +4,9 @@ import Foundation
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 // [Step] Read the global `-d`/`--dir` option, which must come right after `roz`
-let directory: String?
-let commandArguments: [String]
+let options: GlobalOptions
 do {
-    (directory, commandArguments) = try parseDirectoryOption(arguments)
+    options = try parseDirectoryOption(arguments)
 } catch let error as UsageError {
     // [Case] If the options are malformed or misplaced, report it and exit with a usage error
     printError(error.message)
@@ -15,13 +14,13 @@ do {
 }
 
 // [Case] If a `-d` directory was given but can't be entered, exit without running anything
-if let directory, !enterDirectory(directory) {
+if !enterDirectory(options) {
     exit(1)
 }
 
 // [Case] If the first argument is `ls`, list the entries that have the remaining arguments as tags
-if commandArguments.first == "ls" {
-    exit(runList(tags: Array(commandArguments.dropFirst())))
+if options.commandArguments.first == "ls" {
+    exit(runList(tags: Array(options.commandArguments.dropFirst())))
 }
 
 // [Case] Otherwise, just print the program name

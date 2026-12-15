@@ -5,15 +5,25 @@ struct UsageError: Error {
     let message: String
 }
 
+/// The global options given right after `roz`, plus the arguments that follow
+/// them. Parsed once in `main.swift` and passed whole to the functions that need it.
+struct GlobalOptions {
+    /// The `-d`/`--dir` directory, exactly as typed, or `nil` when none was given.
+    var directory: String?
+
+    /// The arguments after the global options: the subcommand and its arguments.
+    var commandArguments: [String]
+}
+
 /// Reads the global `-d`/`--dir` option from the start of the arguments.
 ///
 /// Accepts `-d <dir>`, `-d=<dir>`, `--dir <dir>` or `--dir=<dir>`, given at most
-/// once and only right after `roz`. Returns the directory, or `nil` when there
-/// is none, and the arguments that follow it.
-func parseDirectoryOption(_ arguments: [String]) throws -> (directory: String?, rest: [String]) {
+/// once and only right after `roz`. Returns the options that were set and the
+/// arguments that follow them.
+func parseDirectoryOption(_ arguments: [String]) throws -> GlobalOptions {
     // [Case] If there are no arguments, there's no directory and nothing else to read
     guard let first = arguments.first else {
-        return (nil, [])
+        return GlobalOptions(directory: nil, commandArguments: [])
     }
 
     let directory: String?
@@ -52,12 +62,17 @@ func parseDirectoryOption(_ arguments: [String]) throws -> (directory: String?, 
         throw UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
     }
 
-    return (directory, rest)
+    return GlobalOptions(directory: directory, commandArguments: rest)
 }
 
-/// Changes the working directory into `directory`. Returns `false` after
-/// printing an error if it can't be entered.
-func enterDirectory(_ directory: String) -> Bool {
+/// Changes the working directory into the `-d` directory, if one was given.
+/// Returns `false` after printing an error if it can't be entered.
+func enterDirectory(_ options: GlobalOptions) -> Bool {
+    // [Case] If no `-d` directory was given, stay in the current directory
+    guard let directory = options.directory else {
+        return true
+    }
+
     // [Step] Expand a leading `~`, which the shell doesn't do in the `--dir=~/x` form
     let path = (directory as NSString).expandingTildeInPath
 
