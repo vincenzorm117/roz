@@ -21,9 +21,9 @@ if !enterDirectory(invocation) {
 // [Step] Run the parsed command
 switch invocation.command {
 case .list(let tags):
-    // [Case] `ls`: list the entries that have every given tag
+    // [Case] `ls`, or the `roz [options]` shorthand: list the entries that have every given tag
     exit(runList(tags: tags))
-case .other, nil:
-    // [Case] Any other words, or no command at all: just print the program name
+case .other:
+    // [Case] Any other words: just print the program name
     print("roz")
 }

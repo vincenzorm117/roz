@@ -20,13 +20,13 @@ struct Invocation {
     /// Whether `-d`/`--dir` was given on the command line.
     var directoryWasGiven: Bool
 
-    /// The command to run, or `nil` when none was given.
-    var command: Command?
+    /// The command to run. With no command, or only options, this is `ls` (the shorthand).
+    var command: Command
 }
 
 /// The `command` rule: what Roz was asked to do.
 enum Command {
-    /// `ls [<tag> ...]`: list the entries that have every tag.
+    /// `ls [<tag> ...]`, or the `roz [options]` shorthand: list the entries that have every tag.
     case list(tags: [String])
 
     /// Any other words. Roz doesn't act on these yet.
@@ -92,13 +92,11 @@ func parseDirectory(_ arguments: inout ArraySlice<String>) throws -> String? {
     return directory
 }
 
-/// `command = list-command | other-words ;`
-///
-/// Returns `nil` when there are no arguments left.
-func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command? {
-    // [Case] If there are no arguments left, there's no command
-    guard let first = arguments.first else {
-        return nil
+/// `command = list-command | list-shorthand | other-words ;`
+func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+    // [Case] No arguments left, or only options: the `roz [options]` shorthand for `ls`
+    guard let first = arguments.first, !first.hasPrefix("-") else {
+        return try parseListShorthand(&arguments, directoryWasGiven: directoryWasGiven)
     }
 
     // [Case] `ls` starts a list command
@@ -122,6 +120,28 @@ func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
     }
 
     return .list(tags: tags)
+}
+
+/// `list-shorthand = { option } ;`
+///
+/// `roz [options]` is shorthand for `roz ls [options]`: it lists every entry.
+func parseListShorthand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+    // [Step] Read every remaining argument as an option
+    while !arguments.isEmpty {
+        try parseOption(&arguments, directoryWasGiven: directoryWasGiven)
+    }
+
+    // [Step] With no tags, `ls` lists every entry
+    return .list(tags: [])
+}
+
+/// `option = ? none yet ? ;`
+///
+/// Consumes one option. Roz has no options here yet, so every one is rejected.
+func parseOption(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws {
+    // [Step] Take the next argument and reject it, since no option is supported yet
+    let option = arguments.removeFirst()
+    throw unsupportedOptionError(option)
 }
 
 /// `other-words = word , { word } ;`
@@ -149,16 +169,21 @@ func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
 
     // [Case] Anything starting with `-` is an option, which isn't allowed here
     if word.hasPrefix("-") {
-        // [Case] A `-d` that isn't the first argument
-        if isDirectoryOption(word) {
-            throw UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
-        }
-
-        // [Case] Any other option, since roz has none here yet
-        throw UsageError(message: "\(word): unknown option")
+        throw unsupportedOptionError(word)
     }
 
     return word
+}
+
+/// The usage error for an option where none is allowed.
+private func unsupportedOptionError(_ option: String) -> UsageError {
+    // [Case] A `-d` that isn't the first argument
+    if isDirectoryOption(option) {
+        return UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
+    }
+
+    // [Case] Any other option, since roz has none here yet
+    return UsageError(message: "\(option): unknown option")
 }
 
 /// Matches every form of the `-d`/`--dir` option: `-d`, `--dir`, `-d=<dir>` and

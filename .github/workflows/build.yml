@@ -53,9 +53,12 @@ jobs:
 
       - name: Smoke test
         run: |
-          output="$(arch "-$ARCH" "$BIN")"
-          if [ "$output" != "roz" ]; then
-            echo "::error::expected output 'roz', got: $output"
+          # `roz -d <dir>` lists every entry in <dir>
+          dir="$(mktemp -d)"
+          touch "$dir/hello"
+          output="$(arch "-$ARCH" "$BIN" -d "$dir")"
+          if [ "$output" != "hello" ]; then
+            echo "::error::expected output 'hello', got: $output"
             exit 1
           fi
 
