@@ -40,7 +40,7 @@ func parseArguments(_ arguments: [String]) throws -> Invocation {
     let directory = try parseDirectory(&remaining)
 
     // [Step] Read the optional command from what's left
-    let command = try parseCommand(&remaining, directoryWasGiven: directory != nil)
+    let command = try parseCommand(&remaining)
 
     // [Step] Fall back to the directory Roz was run from when no `-d` was given
     return Invocation(
@@ -113,31 +113,31 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
 }
 
 /// `command = list-command ;`
-func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Step] `ls` is the only command, and it can be written without the keyword
-    return try parseList(&arguments, directoryWasGiven: directoryWasGiven)
+    return try parseList(&arguments)
 }
 
 /// `list-command = [ "ls" ] , { tag } ;`
 ///
 /// The `ls` keyword is optional: `roz [<tag> ...]` is shorthand for
 /// `roz ls [<tag> ...]`. To filter by a tag named `ls`, use `roz ls ls`.
-func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] If the `ls` keyword was given, consume it
     if arguments.first == "ls" {
         arguments.removeFirst()
     }
 
     // [Step] Read every remaining argument as a tag
-    return .list(tags: try parseTags(&arguments, directoryWasGiven: directoryWasGiven))
+    return .list(tags: try parseTags(&arguments))
 }
 
 /// `{ tag }`: reads every remaining argument as a tag.
-func parseTags(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> [String] {
+func parseTags(_ arguments: inout ArraySlice<String>) throws -> [String] {
     // [Step] Read words until the arguments run out
     var tags: [String] = []
     while !arguments.isEmpty {
-        tags.append(try parseWord(&arguments, directoryWasGiven: directoryWasGiven))
+        tags.append(try parseWord(&arguments))
     }
 
     return tags
@@ -145,8 +145,8 @@ func parseTags(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
 
 /// `word = ? any non-empty argument that doesn't start with "-" ? ;`
 ///
-/// Consumes one argument. `directoryWasGiven` picks the right message for a misplaced `-d`.
-func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> String {
+/// Consumes one argument.
+func parseWord(_ arguments: inout ArraySlice<String>) throws -> String {
     // [Step] Take the next argument
     let word = arguments.removeFirst()
 
