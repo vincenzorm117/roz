@@ -86,11 +86,9 @@ struct Flag {
 /// argument isn't one of `names`.
 func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValue: Bool) throws -> Flag? {
     // [Case] If the next argument isn't one of these flags, leave it alone
-    guard let argument = arguments.first else {
-        return nil
-    }
-    let (name, equalsValue) = splitFlag(argument)
-    guard names.contains(name) else {
+    guard let argument = arguments.first,
+          let (name, equalsValue) = splitFlag(argument),
+          names.contains(name) else {
         return nil
     }
 
@@ -168,7 +166,7 @@ func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
 /// The usage error for an option where none is allowed.
 private func unsupportedOptionError(_ option: String) -> UsageError {
     // [Case] A `-d` that isn't the first argument
-    if directoryFlagNames.contains(splitFlag(option).name) {
+    if let name = splitFlag(option)?.name, directoryFlagNames.contains(name) {
         return UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
     }
 
@@ -179,13 +177,24 @@ private func unsupportedOptionError(_ option: String) -> UsageError {
 /// The names the `-d`/`--dir` flag can be given as.
 private let directoryFlagNames = ["-d", "--dir"]
 
-/// Splits `--name=value` into its name and value. The value is `nil` when there's no `=`.
-private func splitFlag(_ argument: String) -> (name: String, value: String?) {
-    // [Case] No `=`: the whole argument is the name
-    guard let equals = argument.firstIndex(of: "=") else {
-        return (argument, nil)
+/// Matches a flag, with or without an `=value`:
+/// - capture 1, the name: a short flag (`-` and one letter, as in `-d`) or a long
+///   flag (`--`, a letter, then letters, digits or dashes, as in `--dry-run`);
+/// - capture 2, the value: everything after the first `=` (which may be empty or
+///   contain more `=`s), or `nil` when there's no `=`.
+///
+/// `-`, `--`, `-dx`, `---x` and `--=x` don't match, so they're never read as flags.
+private var flagPattern: Regex<(Substring, Substring, Substring?)> {
+    /(-[A-Za-z]|--[A-Za-z][A-Za-z0-9-]*)(?:=(.*))?/
+}
+
+/// Splits a flag into its name and `=value`, or returns `nil` when the argument isn't a flag.
+private func splitFlag(_ argument: String) -> (name: String, value: String?)? {
+    // [Case] If the argument isn't shaped like a flag, there's nothing to split
+    guard let match = argument.wholeMatch(of: flagPattern) else {
+        return nil
     }
 
-    // [Step] Split at the first `=`, so the value can itself contain `=`
-    return (String(argument[..<equals]), String(argument[argument.index(after: equals)...]))
+    // [Step] Return the name and, when there's an `=`, the value after it
+    return (String(match.1), match.2.map(String.init))
 }
