@@ -20,17 +20,14 @@ struct Invocation {
     /// Whether `-d`/`--dir` was given on the command line.
     var directoryWasGiven: Bool
 
-    /// The command to run. With no command, or only options, this is `ls` (the shorthand).
+    /// The command to run. Without `ls`, this is the `roz [<tag> ...]` shorthand for `ls`.
     var command: Command
 }
 
 /// The `command` rule: what Roz was asked to do.
 enum Command {
-    /// `ls [<tag> ...]`, or the `roz [options]` shorthand: list the entries that have every tag.
+    /// `ls [<tag> ...]`, or the `roz [<tag> ...]` shorthand: list the entries that have every tag.
     case list(tags: [String])
-
-    /// Any other words. Roz doesn't act on these yet.
-    case other(words: [String])
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -92,20 +89,15 @@ func parseDirectory(_ arguments: inout ArraySlice<String>) throws -> String? {
     return directory
 }
 
-/// `command = list-command | list-shorthand | other-words ;`
+/// `command = list-command | list-shorthand ;`
 func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Case] No arguments left, or only options: the `roz [options]` shorthand for `ls`
-    guard let first = arguments.first, !first.hasPrefix("-") else {
-        return try parseListShorthand(&arguments, directoryWasGiven: directoryWasGiven)
-    }
-
     // [Case] `ls` starts a list command
-    if first == "ls" {
+    if arguments.first == "ls" {
         return try parseList(&arguments, directoryWasGiven: directoryWasGiven)
     }
 
-    // [Case] Anything else is a run of other words
-    return try parseOtherWords(&arguments, directoryWasGiven: directoryWasGiven)
+    // [Case] Anything else, including no arguments at all, is the shorthand for `ls`
+    return try parseListShorthand(&arguments, directoryWasGiven: directoryWasGiven)
 }
 
 /// `list-command = "ls" , { tag } ;`
@@ -114,45 +106,27 @@ func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
     arguments.removeFirst()
 
     // [Step] Read every remaining argument as a tag
+    return .list(tags: try parseTags(&arguments, directoryWasGiven: directoryWasGiven))
+}
+
+/// `list-shorthand = { tag } ;`
+///
+/// `roz [<tag> ...]` is shorthand for `roz ls [<tag> ...]`. To filter by a tag
+/// named `ls`, use the explicit form: `roz ls ls`.
+func parseListShorthand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
+    // [Step] Read every remaining argument as a tag, exactly as `ls` does
+    return .list(tags: try parseTags(&arguments, directoryWasGiven: directoryWasGiven))
+}
+
+/// `{ tag }`: reads every remaining argument as a tag.
+func parseTags(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> [String] {
+    // [Step] Read words until the arguments run out
     var tags: [String] = []
     while !arguments.isEmpty {
         tags.append(try parseWord(&arguments, directoryWasGiven: directoryWasGiven))
     }
 
-    return .list(tags: tags)
-}
-
-/// `list-shorthand = { option } ;`
-///
-/// `roz [options]` is shorthand for `roz ls [options]`: it lists every entry.
-func parseListShorthand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Read every remaining argument as an option
-    while !arguments.isEmpty {
-        try parseOption(&arguments, directoryWasGiven: directoryWasGiven)
-    }
-
-    // [Step] With no tags, `ls` lists every entry
-    return .list(tags: [])
-}
-
-/// `option = ? none yet ? ;`
-///
-/// Consumes one option. Roz has no options here yet, so every one is rejected.
-func parseOption(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws {
-    // [Step] Take the next argument and reject it, since no option is supported yet
-    let option = arguments.removeFirst()
-    throw unsupportedOptionError(option)
-}
-
-/// `other-words = word , { word } ;`
-func parseOtherWords(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Read every remaining argument as a word
-    var words: [String] = []
-    while !arguments.isEmpty {
-        words.append(try parseWord(&arguments, directoryWasGiven: directoryWasGiven))
-    }
-
-    return .other(words: words)
+    return tags
 }
 
 /// `word = ? any non-empty argument that doesn't start with "-" ? ;`
