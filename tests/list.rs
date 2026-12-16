@@ -204,3 +204,29 @@ fn reverse_reverses_finders_order_after_filtering() {
         ["file10.txt  work", "file2.txt   work"]
     );
 }
+
+#[test]
+fn size_sorts_largest_first_with_folders_as_0_and_ties_by_name() {
+    // [Step] Make files of different sizes, two of the same size, and a folder with a big file inside
+    let sandbox = Sandbox::new();
+    for (name, bytes) in [("small", 10), ("big", 1000), ("mid-b", 100), ("mid-a", 100)] {
+        sandbox.file_with_size(name, bytes, &[]);
+    }
+    sandbox.folder("Folder", &[]);
+    sandbox.file_with_size("Folder/huge", 5000, &[]);
+
+    // [Step] Expect -S and --size to sort largest first, with the folder last and equal sizes in Finder's order
+    for flag in ["-S", "--size"] {
+        assert_eq!(
+            sandbox.roz(&[flag]).lines(),
+            ["big", "mid-a", "mid-b", "small", "Folder"],
+            "flag: {flag}"
+        );
+    }
+
+    // [Step] Expect -r with -S to list smallest first
+    assert_eq!(
+        sandbox.roz(&["-S", "-r"]).lines(),
+        ["Folder", "small", "mid-b", "mid-a", "big"]
+    );
+}

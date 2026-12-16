@@ -69,6 +69,9 @@ pub struct ListOptions {
 
     /// `-r`/`--reverse`: list in reverse order.
     pub reverse: bool,
+
+    /// `-S`/`--size`: sort by size, largest first, instead of by name.
+    pub by_size: bool,
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -167,6 +170,7 @@ fn list_flag_names() -> Vec<&'static str> {
         ALL_FLAG_NAMES,
         SLASH_FLAG_NAMES,
         REVERSE_FLAG_NAMES,
+        SIZE_FLAG_NAMES,
     ]
     .concat()
 }
@@ -184,14 +188,17 @@ const SLASH_FLAG_NAMES: &[&str] = &["-p", "--slash"];
 /// The names of `ls`'s `-r`/`--reverse` flag, which reverses the order.
 const REVERSE_FLAG_NAMES: &[&str] = &["-r", "--reverse"];
 
+/// The names of the `-S`/`--size` flag, which sorts by size.
+const SIZE_FLAG_NAMES: &[&str] = &["-S", "--size"];
+
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" | "-r" | "--reverse" ;`
+/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" | "-r" | "--reverse" | "-S" | "--size" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
 /// `-t`/`--tags` is given, hidden entries are skipped unless `-a`/`--all`
-/// is, folders get a `/` after their name with `-p`/`--slash`, and
-/// `-r`/`--reverse` reverses the order. The flags come before the tags, in any order; of `-t` and `-T`, the
+/// is, folders get a `/` after their name with `-p`/`--slash`, `-S`/`--size`
+/// sorts by size, and `-r`/`--reverse` reverses the order. The flags come before the tags, in any order; of `-t` and `-T`, the
 /// last one wins. To filter by a tag named `ls`, use `roz ls ls`.
 pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] If the `ls` keyword was given, consume it
@@ -214,6 +221,9 @@ pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, REVERSE_FLAG_NAMES, false)?.is_some() {
             // [Case] `-r`/`--reverse`: reverse the order
             options.reverse = true;
+        } else if parse_flag(arguments, SIZE_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-S`/`--size`: sort by size
+            options.by_size = true;
         } else {
             // [Case] Anything else starts the tags
             break;

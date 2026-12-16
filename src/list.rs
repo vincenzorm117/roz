@@ -2,6 +2,7 @@
 
 use crate::args::ListOptions;
 use crate::entries::{has_every_tag, lowercased, print_columns, read_tagged_entries};
+use crate::foundation::finder_order;
 use crate::output::print_line;
 
 /// `roz ls [<option> ...] [<tag> ...]`: prints the entries of the current
@@ -11,7 +12,8 @@ use crate::output::print_line;
 /// Tag names match without regard to case, as in Finder. Hidden entries are
 /// skipped unless `options.all` (`-a`/`--all`), and folder names end in `/`
 /// with `options.slash` (`-p`/`--slash`). Entries are in Finder's order, or
-/// the reverse with `options.reverse` (`-r`/`--reverse`). Returns the exit code.
+/// largest first with `options.by_size` (`-S`/`--size`), and the reverse of
+/// either with `options.reverse` (`-r`/`--reverse`). Returns the exit code.
 pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
     let Some((entries, failed)) = read_tagged_entries("ls", options.all) else {
@@ -26,6 +28,15 @@ pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
         .iter()
         .filter(|entry| has_every_tag(&entry.tags, &wanted))
         .collect();
+
+    // [Case] With `-S`/`--size`, sort the matches largest first, keeping Finder's order between equal sizes
+    if options.by_size {
+        matches.sort_by(|a, b| {
+            b.size
+                .cmp(&a.size)
+                .then_with(|| finder_order(&a.name, &b.name))
+        });
+    }
 
     // [Case] With `-r`/`--reverse`, list the matches last to first
     if options.reverse {

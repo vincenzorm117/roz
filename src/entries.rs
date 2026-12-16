@@ -7,7 +7,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::foundation::{finder_order, list_directory};
 use crate::output::{print_error, print_line};
 
-/// An entry of the working directory: its name, its Finder tag names, and whether it's a folder.
+/// An entry of the working directory: its name, its Finder tag names, whether
+/// it's a folder, and its size.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaggedEntry {
     pub name: String,
@@ -16,6 +17,9 @@ pub struct TaggedEntry {
     /// Whether the entry is a folder (packages such as `.app` included). A
     /// symlink isn't, even when it points to a folder, as with `ls -p`.
     pub is_folder: bool,
+
+    /// The entry's size in bytes, for `-S`. A folder's is 0: its contents aren't added up.
+    pub size: u64,
 }
 
 /// Reads the working directory's entries and their tags, skipping hidden ones
@@ -54,14 +58,18 @@ pub fn read_tagged_entries(
     let mut entries = Vec::new();
     let mut failed = false;
 
-    // [Step] Keep each entry's name, tags and kind; an entry with no tags gets an empty list
+    // [Step] Keep each entry's name, tags, kind and size; an entry with no tags gets an empty list
     for result in listing {
         match result {
-            Ok(entry) => entries.push(TaggedEntry {
-                is_folder: entry.is_directory && !entry.is_symlink,
-                name: entry.name,
-                tags: entry.tags,
-            }),
+            Ok(entry) => {
+                let is_folder = entry.is_directory && !entry.is_symlink;
+                entries.push(TaggedEntry {
+                    size: if is_folder { 0 } else { entry.size },
+                    is_folder,
+                    name: entry.name,
+                    tags: entry.tags,
+                });
+            }
             Err((name, error)) => {
                 // [Case] If the entry's tags can't be read, report it, remember the failure, and move on
                 print_error(&format!("{command}: {name}: {}", error.description));

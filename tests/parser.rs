@@ -297,3 +297,24 @@ fn ls_reverse_must_come_before_the_tags() {
         Some("ls: --reverse must come before the tags (try 'roz ls --reverse <tag>')")
     );
 }
+
+#[test]
+fn ls_size_sorts_by_size_in_either_spelling() {
+    check_list_flag(
+        &[
+            (&[], false),
+            (&["-S"], true),
+            (&["--size"], true),
+            (&["-r", "-S", "-t"], true),
+        ],
+        |options| options.by_size,
+    );
+}
+
+#[test]
+fn ls_size_must_come_before_the_tags() {
+    assert_eq!(
+        usage_error(&["work", "-S"]).as_deref(),
+        Some("ls: -S must come before the tags (try 'roz ls -S <tag>')")
+    );
+}
