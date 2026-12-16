@@ -9,7 +9,8 @@ use crate::output::print_line;
 /// given, one name per line. With `options.show_tags` (`-t`/`--tags`), prints
 /// two columns instead: the entry's name, then its tags separated by commas.
 /// Tag names match without regard to case, as in Finder. Hidden entries are
-/// skipped unless `options.all` (`-a`/`--all`). Entries are in Finder's order. Returns the exit code.
+/// skipped unless `options.all` (`-a`/`--all`), and folder names end in `/`
+/// with `options.slash` (`-p`/`--slash`). Entries are in Finder's order. Returns the exit code.
 pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
     let Some((entries, failed)) = read_tagged_entries("ls", options.all) else {
@@ -25,17 +26,30 @@ pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
         .filter(|entry| has_every_tag(&entry.tags, &wanted))
         .collect();
 
+    // [Step] Name each match, adding `/` after a folder's name with `-p`/`--slash`
+    let names: Vec<String> = matches
+        .iter()
+        .map(|entry| {
+            if options.slash && entry.is_folder {
+                format!("{}/", entry.name)
+            } else {
+                entry.name.clone()
+            }
+        })
+        .collect();
+
     if options.show_tags {
         // [Case] With `-t`/`--tags`, print each match's name, then its tags
-        let rows: Vec<(String, String)> = matches
-            .iter()
-            .map(|entry| (entry.name.clone(), entry.tags.join(", ")))
+        let rows: Vec<(String, String)> = names
+            .into_iter()
+            .zip(&matches)
+            .map(|(name, entry)| (name, entry.tags.join(", ")))
             .collect();
         print_columns(&rows);
     } else {
         // [Case] Otherwise, print just each match's name
-        for entry in matches {
-            print_line(&entry.name);
+        for name in names {
+            print_line(&name);
         }
     }
 

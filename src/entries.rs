@@ -7,11 +7,15 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::foundation::{finder_order, list_directory};
 use crate::output::{print_error, print_line};
 
-/// An entry of the working directory: its name and its Finder tag names.
+/// An entry of the working directory: its name, its Finder tag names, and whether it's a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaggedEntry {
     pub name: String,
     pub tags: Vec<String>,
+
+    /// Whether the entry is a folder (packages such as `.app` included). A
+    /// symlink isn't, even when it points to a folder, as with `ls -p`.
+    pub is_folder: bool,
 }
 
 /// Reads the working directory's entries and their tags, skipping hidden ones
@@ -50,10 +54,11 @@ pub fn read_tagged_entries(
     let mut entries = Vec::new();
     let mut failed = false;
 
-    // [Step] Keep each entry's name and tags; an entry with no tags gets an empty list
+    // [Step] Keep each entry's name, tags and kind; an entry with no tags gets an empty list
     for result in listing {
         match result {
             Ok(entry) => entries.push(TaggedEntry {
+                is_folder: entry.is_directory && !entry.is_symlink,
                 name: entry.name,
                 tags: entry.tags,
             }),

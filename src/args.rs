@@ -63,6 +63,9 @@ pub struct ListOptions {
 
     /// `-a`/`--all`: include hidden entries.
     pub all: bool,
+
+    /// `-p`/`--slash`: add `/` after each folder's name.
+    pub slash: bool,
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -155,7 +158,13 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
 
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
 fn list_flag_names() -> Vec<&'static str> {
-    [TAGS_FLAG_NAMES, NO_TAGS_FLAG_NAMES, ALL_FLAG_NAMES].concat()
+    [
+        TAGS_FLAG_NAMES,
+        NO_TAGS_FLAG_NAMES,
+        ALL_FLAG_NAMES,
+        SLASH_FLAG_NAMES,
+    ]
+    .concat()
 }
 
 /// The names of `ls`'s show-tags and hide-tags flags.
@@ -165,13 +174,16 @@ const NO_TAGS_FLAG_NAMES: &[&str] = &["-T", "--no-tags"];
 /// The names of the `-a`/`--all` flag, which includes hidden entries.
 const ALL_FLAG_NAMES: &[&str] = &["-a", "--all"];
 
+/// The names of the `-p`/`--slash` flag, which adds `/` after folder names.
+const SLASH_FLAG_NAMES: &[&str] = &["-p", "--slash"];
+
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option | "-a" | "--all" ;`
+/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
-/// `-t`/`--tags` is given, and hidden entries are skipped unless `-a`/`--all`
-/// is. The flags come before the tags, in any order; of `-t` and `-T`, the
+/// `-t`/`--tags` is given, hidden entries are skipped unless `-a`/`--all`
+/// is, and folders get a `/` after their name with `-p`/`--slash`. The flags come before the tags, in any order; of `-t` and `-T`, the
 /// last one wins. To filter by a tag named `ls`, use `roz ls ls`.
 pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] If the `ls` keyword was given, consume it
@@ -188,6 +200,9 @@ pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, ALL_FLAG_NAMES, false)?.is_some() {
             // [Case] `-a`/`--all`: include hidden entries
             options.all = true;
+        } else if parse_flag(arguments, SLASH_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-p`/`--slash`: add `/` after folder names
+            options.slash = true;
         } else {
             // [Case] Anything else starts the tags
             break;

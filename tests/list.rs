@@ -157,3 +157,28 @@ fn all_includes_hidden_entries() {
     );
     assert!(sandbox.roz(&["-a", "nothing"]).lines().is_empty());
 }
+
+#[test]
+fn slash_marks_folders_and_packages_but_not_files_or_symlinks() {
+    // [Step] Make a file, a folder, a package and a symlink to the folder
+    let sandbox = Sandbox::new();
+    sandbox.file("a.txt", &["work"]);
+    sandbox.folder("Docs", &["work", "old"]);
+    sandbox.folder("Thing.app", &[]);
+    sandbox.symlink("link", "Docs");
+
+    // [Step] Expect -p and --slash to mark the folder and package only
+    for flag in ["-p", "--slash"] {
+        assert_eq!(
+            sandbox.roz(&[flag]).lines(),
+            ["a.txt", "Docs/", "link", "Thing.app/"],
+            "flag: {flag}"
+        );
+    }
+
+    // [Step] Expect the tags column to line up with the slash counted in the name (the link has its target's tags)
+    assert_eq!(
+        sandbox.roz(&["-p", "-t", "work"]).lines(),
+        ["a.txt  work", "Docs/  work, old", "link   work, old"]
+    );
+}

@@ -255,3 +255,24 @@ fn help_and_version_accept_a_directory_before_them() {
     assert_eq!(invocation.directory.as_deref(), Some("docs"));
     assert_eq!(invocation.command, Command::Version);
 }
+
+#[test]
+fn ls_slash_adds_slashes_in_either_spelling() {
+    check_list_flag(
+        &[
+            (&[], false),
+            (&["-p"], true),
+            (&["--slash"], true),
+            (&["-a", "-p", "-t"], true),
+        ],
+        |options| options.slash,
+    );
+}
+
+#[test]
+fn ls_slash_must_come_before_the_tags() {
+    assert_eq!(
+        usage_error(&["work", "-p"]).as_deref(),
+        Some("ls: -p must come before the tags (try 'roz ls -p <tag>')")
+    );
+}
