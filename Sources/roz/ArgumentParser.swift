@@ -37,6 +37,9 @@ enum Command {
 
     /// `clear <file> [<file> ...]`: remove every tag from the files.
     case clear(files: [String])
+
+    /// `rm <tag> [<tag> ...] -- <file> [<file> ...]`: remove the tags from the files.
+    case remove(tags: [String], files: [String])
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -121,11 +124,16 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = set-command | tags-command | clear-command | list-command ;`
+/// `command = set-command | rm-command | tags-command | clear-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] `set` starts a set command
     if arguments.first == "set" {
         return try parseSet(&arguments)
+    }
+
+    // [Case] `rm` starts an rm command
+    if arguments.first == "rm" {
+        return try parseRemove(&arguments)
     }
 
     // [Case] `tags` starts a tags command
@@ -144,11 +152,26 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
 
 /// `set-command = "set" , tag , { tag } , "--" , file , { file } ;`
 ///
-/// Tags come before `--` and files after it. To filter by a tag named `set`,
-/// use `roz ls set`.
+/// To filter by a tag named `set`, use `roz ls set`.
 func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
-    // [Step] Consume the `set` keyword
+    let (tags, files) = try parseTagsThenFiles(&arguments, command: "set")
+    return .set(tags: tags, files: files)
+}
+
+/// `rm-command = "rm" , tag , { tag } , "--" , file , { file } ;`
+///
+/// To filter by a tag named `rm`, use `roz ls rm`.
+func parseRemove(_ arguments: inout ArraySlice<String>) throws -> Command {
+    let (tags, files) = try parseTagsThenFiles(&arguments, command: "rm")
+    return .remove(tags: tags, files: files)
+}
+
+/// `command , tag , { tag } , "--" , file , { file }`: the shape shared by `set`
+/// and `rm`. Tags come before `--` and files after it.
+func parseTagsThenFiles(_ arguments: inout ArraySlice<String>, command: String) throws -> (tags: [String], files: [String]) {
+    // [Step] Consume the command keyword
     arguments.removeFirst()
+    let usage = "usage: roz \(command) <tag> [<tag> ...] -- <file> [<file> ...]"
 
     // [Step] Read tags up to the `--` separator
     var tags: [String] = []
@@ -158,12 +181,12 @@ func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
 
     // [Case] At least one tag is required
     if tags.isEmpty {
-        throw UsageError(message: "set: no tags given (usage: roz set <tag> [<tag> ...] -- <file> [<file> ...])")
+        throw UsageError(message: "\(command): no tags given (\(usage))")
     }
 
     // [Case] The `--` separator is required, so a file is never mistaken for a tag
     guard arguments.popFirst() == "--" else {
-        throw UsageError(message: "set: missing '--' between tags and files (try 'roz set \(tags[0]) -- <file>')")
+        throw UsageError(message: "\(command): missing '--' between tags and files (try 'roz \(command) \(tags[0]) -- <file>')")
     }
 
     // [Step] Read every remaining argument as a file
@@ -171,10 +194,10 @@ func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
 
     // [Case] At least one file is required
     if files.isEmpty {
-        throw UsageError(message: "set: no files given (usage: roz set <tag> [<tag> ...] -- <file> [<file> ...])")
+        throw UsageError(message: "\(command): no files given (\(usage))")
     }
 
-    return .set(tags: tags, files: files)
+    return (tags, files)
 }
 
 /// `tags-command = "tags" ;`
