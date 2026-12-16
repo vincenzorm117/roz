@@ -8,3 +8,4 @@ pub mod entries;
 pub mod foundation;
 pub mod list;
 pub mod output;
+pub mod version;

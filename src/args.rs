@@ -43,6 +43,9 @@ pub enum Command {
         tags: Vec<String>,
         options: ListOptions,
     },
+
+    /// `version` or `--version`: show the version number.
+    Version,
 }
 
 /// How `roz ls` lists entries, as set by its flags.
@@ -61,10 +64,38 @@ pub fn parse_arguments(all: &[String]) -> Result<Invocation, UsageError> {
     Ok(Invocation { command })
 }
 
-/// `command = list-command ;`
+/// `command = version-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
-    // [Case] Anything is `ls`, which can be written without the keyword
+    // [Case] `version` or `--version` asks for the version number
+    if arguments
+        .first()
+        .is_some_and(|first| VERSION_NAMES.contains(&first.as_str()))
+    {
+        parse_alone(arguments)?;
+        return Ok(Command::Version);
+    }
+
+    // [Case] Anything else is `ls`, which can be written without the keyword
     parse_list(arguments)
+}
+
+/// The names `version-command` can be given as.
+const VERSION_NAMES: &[&str] = &["version", "--version"];
+
+/// `version-command = "version" | "--version" ;`
+///
+/// Consumes the keyword, which must be the last argument. To filter by a tag
+/// named `version`, use `roz ls version`.
+pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
+    // [Step] Consume the keyword
+    let keyword = pop_first(arguments).unwrap_or_default();
+
+    // [Case] If anything follows, it's a usage error
+    if !arguments.is_empty() {
+        return Err(UsageError::new(format!("{keyword}: takes no arguments")));
+    }
+
+    Ok(())
 }
 
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.

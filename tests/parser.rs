@@ -24,7 +24,6 @@ fn list_tags(command: Command) -> Vec<String> {
         // [Case] An `ls` command: hand back its tags
         Command::List { tags, .. } => tags,
         // [Case] Anything else fails the test
-        #[allow(unreachable_patterns)]
         other => panic!("expected ls, got {other:?}"),
     }
 }
@@ -70,4 +69,20 @@ fn ls_rejects_options_and_empty_tags() {
     );
     assert_eq!(usage_error(&["ls", ""]).as_deref(), Some("empty argument"));
     assert_eq!(usage_error(&["-s"]).as_deref(), Some("-s: unknown option"));
+}
+
+// help and version
+
+#[test]
+fn version_can_be_given_in_every_spelling() {
+    for name in ["version", "--version"] {
+        // [Step] Parse the name alone, and expect version
+        assert_eq!(command(&[name]), Command::Version);
+
+        // [Step] Expect anything after it to be a usage error
+        assert_eq!(
+            usage_error(&[name, "x"]),
+            Some(format!("{name}: takes no arguments"))
+        );
+    }
 }
