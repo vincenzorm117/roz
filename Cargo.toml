@@ -1,0 +1,15 @@
+[package]
+name = "roz"
+version = "0.0.0"
+edition = "2024"
+description = "Work with Finder tags from the terminal"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "roz"
+path = "src/main.rs"
+
+[dependencies]
