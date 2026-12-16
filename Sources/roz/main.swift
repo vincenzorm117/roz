@@ -3,10 +3,27 @@ import Foundation
 // [Step] Drop the program name so only the user's arguments remain
 let arguments = Array(CommandLine.arguments.dropFirst())
 
-// [Case] If the first argument is `ls`, list the entries that have the remaining arguments as tags
-if arguments.first == "ls" {
-    exit(runList(tags: Array(arguments.dropFirst())))
+// [Step] Parse the arguments by following the grammar in grammar.md
+let invocation: Invocation
+do {
+    invocation = try parseArguments(arguments)
+} catch let error as UsageError {
+    // [Case] If the arguments don't fit the grammar, report it and exit with a usage error
+    printError(error.message)
+    exit(2)
 }
 
-// [Case] Otherwise, just print the program name
-print("roz")
+// [Case] If a `-d` directory was given but can't be entered, exit without running anything
+if !enterDirectory(invocation) {
+    exit(1)
+}
+
+// [Step] Run the parsed command
+switch invocation.command {
+case .list(let tags):
+    // [Case] `ls`: list the entries that have every given tag
+    exit(runList(tags: tags))
+case .other, nil:
+    // [Case] Any other words, or no command at all: just print the program name
+    print("roz")
+}
