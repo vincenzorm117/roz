@@ -22,6 +22,8 @@ class Roz < Formula
 
   def install
     bin.install "roz"
+    # Archives from v1.0.0 and earlier don't include the zsh completion
+    zsh_completion.install "_roz" if File.exist?("_roz")
   end
 
   test do
