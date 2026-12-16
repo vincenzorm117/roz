@@ -13,6 +13,19 @@ do {
     exit(2)
 }
 
+// [Step] Run `help` and the version commands before entering the directory, since they accept `-d` but ignore it
+switch invocation.command {
+case .help:
+    // [Case] `help`, `-h` or `--help`: print the help text
+    exit(runHelp())
+case .version:
+    // [Case] `version` or `--version`: print the version number
+    exit(runVersion())
+default:
+    // [Case] Any other command runs in the `-d` directory, below
+    break
+}
+
 // [Case] If a `-d` directory was given but can't be entered, exit without running anything
 if !enterDirectory(invocation) {
     exit(1)
@@ -35,4 +48,7 @@ case .tags:
 case .clear(let files):
     // [Case] `clear`: remove every tag from the given files
     exit(runClear(files: files))
+case .help, .version:
+    // [Case] Already run above, before entering the directory
+    break
 }

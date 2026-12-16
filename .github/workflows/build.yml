@@ -32,6 +32,21 @@ jobs:
           swift --version
           xcodebuild -version
 
+      - name: Stamp version
+        run: |
+          # A tag build is the tag without its "v"; any other build is dev-<commit>
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sed -i '' "s/^let rozVersion = .*/let rozVersion = \"$version\"/" Sources/roz/Version.swift
+          grep -q "^let rozVersion = \"$version\"$" Sources/roz/Version.swift || {
+            echo "::error::couldn't stamp the version into Sources/roz/Version.swift"
+            exit 1
+          }
+
       - name: Build
         run: swift build -c release --arch "$ARCH"
 
@@ -62,14 +77,18 @@ jobs:
             exit 1
           fi
 
+          # `roz version` and `roz --version` both print the stamped version number
+          for flag in version --version; do
+            output="$(arch "-$ARCH" "$BIN" "$flag")"
+            if [ "$output" != "$VERSION" ]; then
+              echo "::error::roz $flag: expected '$VERSION', got: $output"
+              exit 1
+            fi
+          done
+
       - name: Package
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version="dev-${GITHUB_SHA::7}"
-          fi
-          name="roz-${version}-macos-${ARCH}.tar.gz"
+          name="roz-${VERSION}-macos-${ARCH}.tar.gz"
           mkdir -p dist
           tar -czf "dist/$name" -C "$(dirname "$BIN")" roz
           (cd dist && shasum -a 256 "$name" > "$name.sha256")
