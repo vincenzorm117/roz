@@ -403,3 +403,26 @@ fn rm_reads_files_before_the_separator_and_tags_after_it() {
 fn rm_needs_files_a_separator_and_tags() {
     check_files_then_tags_errors("rm");
 }
+
+// clear
+
+#[test]
+fn clear_reads_every_argument_as_a_file_even_one_starting_with_a_dash() {
+    // [Step] Expect every argument to be a file
+    assert_eq!(
+        command(&["clear", "a.txt", "-b.txt", "--"]),
+        Command::Clear {
+            files: vec!["a.txt".into(), "-b.txt".into(), "--".into()],
+        }
+    );
+
+    // [Step] Expect no files, or an empty one, to be a usage error
+    assert_eq!(
+        usage_error(&["clear"]).as_deref(),
+        Some("clear: no files given (usage: roz clear <file> [<file> ...])")
+    );
+    assert_eq!(
+        usage_error(&["clear", ""]).as_deref(),
+        Some("empty argument")
+    );
+}

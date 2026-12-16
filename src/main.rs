@@ -1,6 +1,7 @@
 use std::process::exit;
 
 use roz::args::{Command, parse_arguments};
+use roz::clear::run_clear;
 use roz::directory::enter_directory;
 use roz::help::run_help;
 use roz::list::run_list;
@@ -52,6 +53,8 @@ fn main() {
         Command::Remove { tags, files } => run_remove(tags, files),
         // [Case] `tags`: list every tag in use, with counts
         Command::Tags => run_tags(),
+        // [Case] `clear`: remove every tag from the given files
+        Command::Clear { files } => run_clear(files),
         // [Case] Already run above, before entering the directory
         Command::Help | Command::Version => 0,
     };

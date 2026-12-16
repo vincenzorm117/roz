@@ -4,6 +4,7 @@
 //! the tests in `tests/` share the same code.
 
 pub mod args;
+pub mod clear;
 pub mod directory;
 pub mod entries;
 pub mod foundation;

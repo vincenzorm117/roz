@@ -63,6 +63,9 @@ pub enum Command {
     /// `tags`: list every tag in use, with counts.
     Tags,
 
+    /// `clear <file> [<file> ...]`: remove every tag from the files.
+    Clear { files: Vec<String> },
+
     /// `help`, `-h` or `--help`: show the help text.
     Help,
 
@@ -131,7 +134,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | set-command | rm-command | tags-command | list-command ;`
+/// `command = help-command | version-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -164,6 +167,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `tags` starts a tags command
     if arguments.first().is_some_and(|first| first == "tags") {
         return parse_tags_command(arguments);
+    }
+
+    // [Case] `clear` starts a clear command
+    if arguments.first().is_some_and(|first| first == "clear") {
+        return parse_clear(arguments);
     }
 
     // [Case] Anything else is `ls`, which can be written without the keyword
@@ -254,10 +262,32 @@ pub fn parse_files_then_tags(
     Ok((files, tags))
 }
 
-/// Reads every remaining argument as is: the tags after `--` in `set` and `rm`.
+/// `clear-command = "clear" , file , { file } ;`
+///
+/// Every argument after `clear` is a file, even one starting with `-`, so
+/// `clear` takes no options. To filter by a tag named `clear`, use `roz ls clear`.
+pub fn parse_clear(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Step] Consume the `clear` keyword
+    *arguments = &arguments[1..];
+
+    // [Step] Read every remaining argument as a file
+    let files = parse_remaining(arguments)?;
+
+    // [Case] At least one file is required
+    if files.is_empty() {
+        return Err(UsageError::new(
+            "clear: no files given (usage: roz clear <file> [<file> ...])",
+        ));
+    }
+
+    Ok(Command::Clear { files })
+}
+
+/// Reads every remaining argument as is: the files after `clear`, or the tags
+/// after `--` in `set` and `rm`.
 ///
 /// Each is `? any non-empty argument ? ;`. Unlike a word, it can start with
-/// `-`, since nothing after `--` is an option.
+/// `-`, since nothing after `clear` or `--` is an option.
 pub fn parse_remaining(arguments: &mut Arguments) -> Result<Vec<String>, UsageError> {
     // [Step] Read arguments until they run out
     let mut values = Vec::new();
