@@ -182,3 +182,25 @@ fn slash_marks_folders_and_packages_but_not_files_or_symlinks() {
         ["a.txt  work", "Docs/  work, old", "link   work, old"]
     );
 }
+
+#[test]
+fn reverse_reverses_finders_order_after_filtering() {
+    // [Step] Make entries whose Finder order differs from plain string order
+    let sandbox = Sandbox::new();
+    sandbox.file("file10.txt", &["work"]);
+    sandbox.file("file2.txt", &["work"]);
+    sandbox.file("file1.txt", &[]);
+
+    // [Step] Expect -r and --reverse to list them last to first, and a filter to apply first
+    for flag in ["-r", "--reverse"] {
+        assert_eq!(
+            sandbox.roz(&[flag]).lines(),
+            ["file10.txt", "file2.txt", "file1.txt"],
+            "flag: {flag}"
+        );
+    }
+    assert_eq!(
+        sandbox.roz(&["ls", "-r", "-t", "work"]).lines(),
+        ["file10.txt  work", "file2.txt   work"]
+    );
+}

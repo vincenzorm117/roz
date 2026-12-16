@@ -276,3 +276,24 @@ fn ls_slash_must_come_before_the_tags() {
         Some("ls: -p must come before the tags (try 'roz ls -p <tag>')")
     );
 }
+
+#[test]
+fn ls_reverse_reverses_in_either_spelling() {
+    check_list_flag(
+        &[
+            (&[], false),
+            (&["-r"], true),
+            (&["--reverse"], true),
+            (&["-p", "-r", "-T"], true),
+        ],
+        |options| options.reverse,
+    );
+}
+
+#[test]
+fn ls_reverse_must_come_before_the_tags() {
+    assert_eq!(
+        usage_error(&["work", "--reverse"]).as_deref(),
+        Some("ls: --reverse must come before the tags (try 'roz ls --reverse <tag>')")
+    );
+}

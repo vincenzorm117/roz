@@ -10,7 +10,8 @@ use crate::output::print_line;
 /// two columns instead: the entry's name, then its tags separated by commas.
 /// Tag names match without regard to case, as in Finder. Hidden entries are
 /// skipped unless `options.all` (`-a`/`--all`), and folder names end in `/`
-/// with `options.slash` (`-p`/`--slash`). Entries are in Finder's order. Returns the exit code.
+/// with `options.slash` (`-p`/`--slash`). Entries are in Finder's order, or
+/// the reverse with `options.reverse` (`-r`/`--reverse`). Returns the exit code.
 pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
     let Some((entries, failed)) = read_tagged_entries("ls", options.all) else {
@@ -21,10 +22,15 @@ pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     let wanted = lowercased(tags);
 
     // [Step] Keep the entries that have every wanted tag (with no wanted tags, every entry is kept)
-    let matches: Vec<_> = entries
+    let mut matches: Vec<_> = entries
         .iter()
         .filter(|entry| has_every_tag(&entry.tags, &wanted))
         .collect();
+
+    // [Case] With `-r`/`--reverse`, list the matches last to first
+    if options.reverse {
+        matches.reverse();
+    }
 
     // [Step] Name each match, adding `/` after a folder's name with `-p`/`--slash`
     let names: Vec<String> = matches

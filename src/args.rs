@@ -66,6 +66,9 @@ pub struct ListOptions {
 
     /// `-p`/`--slash`: add `/` after each folder's name.
     pub slash: bool,
+
+    /// `-r`/`--reverse`: list in reverse order.
+    pub reverse: bool,
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -163,6 +166,7 @@ fn list_flag_names() -> Vec<&'static str> {
         NO_TAGS_FLAG_NAMES,
         ALL_FLAG_NAMES,
         SLASH_FLAG_NAMES,
+        REVERSE_FLAG_NAMES,
     ]
     .concat()
 }
@@ -177,13 +181,17 @@ const ALL_FLAG_NAMES: &[&str] = &["-a", "--all"];
 /// The names of the `-p`/`--slash` flag, which adds `/` after folder names.
 const SLASH_FLAG_NAMES: &[&str] = &["-p", "--slash"];
 
+/// The names of `ls`'s `-r`/`--reverse` flag, which reverses the order.
+const REVERSE_FLAG_NAMES: &[&str] = &["-r", "--reverse"];
+
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" ;`
+/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" | "-r" | "--reverse" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
 /// `-t`/`--tags` is given, hidden entries are skipped unless `-a`/`--all`
-/// is, and folders get a `/` after their name with `-p`/`--slash`. The flags come before the tags, in any order; of `-t` and `-T`, the
+/// is, folders get a `/` after their name with `-p`/`--slash`, and
+/// `-r`/`--reverse` reverses the order. The flags come before the tags, in any order; of `-t` and `-T`, the
 /// last one wins. To filter by a tag named `ls`, use `roz ls ls`.
 pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] If the `ls` keyword was given, consume it
@@ -203,6 +211,9 @@ pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, SLASH_FLAG_NAMES, false)?.is_some() {
             // [Case] `-p`/`--slash`: add `/` after folder names
             options.slash = true;
+        } else if parse_flag(arguments, REVERSE_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-r`/`--reverse`: reverse the order
+            options.reverse = true;
         } else {
             // [Case] Anything else starts the tags
             break;
