@@ -84,6 +84,9 @@ struct FindOptions: Equatable {
 
     /// `-p`/`--slash`: add `/` after each folder's path.
     var slash = false
+
+    /// `-S`/`--size`: print the matches sorted by size, largest first, once the search is done.
+    var bySize = false
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -255,10 +258,10 @@ private let sizeFlagNames = ["-S", "--size"]
 private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames + reverseFlagNames + sizeFlagNames
 
 /// Every flag `find` takes, so one after a tag can be reported as out of place.
-private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
+private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames + sizeFlagNames
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" | "-S" | "--size" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
 /// With no tags, every entry matches. The search is breadth-first, tags are
@@ -287,6 +290,9 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
         } else if try parseFlag(&arguments, names: slashFlagNames, takesValue: false) != nil {
             // [Case] `-p`/`--slash`: add `/` after folder paths
             options.slash = true
+        } else if try parseFlag(&arguments, names: sizeFlagNames, takesValue: false) != nil {
+            // [Case] `-S`/`--size`: sort the matches by size
+            options.bySize = true
         } else {
             // [Case] Anything else starts the tags
             break

@@ -68,7 +68,7 @@ $ roz version
 
 ```
 roz [-d <dir>] [ls] [-a] [-p] [-r] [-S] [-t | -T] [<tag> ...]
-roz [-d <dir>] find [-b | -d] [-a] [-p] [-t | -T] [<tag> ...]
+roz [-d <dir>] find [-b | -d] [-a] [-p] [-S] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
 roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
@@ -147,7 +147,7 @@ notes.txt
 budget.xlsx
 ```
 
-Add `-S` (or `--size`) to sort by size, largest first. Folders count as size 0, since their contents aren't added up, and entries of the same size stay in Finder's order. With `-r`, the smallest come first.
+Add `-S` (or `--size`) to sort by size, largest first. Folders count as size 0, since their contents aren't added up, and entries of the same size stay in Finder's order. With `-r`, the smallest come first. Here `report.pdf` is 5 KB, `budget.xlsx` 1 KB and `notes.txt` a few bytes:
 
 ```
 $ roz -S
@@ -234,7 +234,18 @@ Projects/roz/spec.md
 Projects/site/index.html
 ```
 
-`find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
+`-S` (or `--size`) sorts the matches by size, largest first, as with `ls`; matches of the same size stay in the `-b`/`-d` order. Because the matches can only be sorted once all are found, `find -S` prints them all at the end instead of as it goes. With `Projects/roz/spec.md` at 3 KB:
+
+```
+$ roz find -S Work
+report.pdf
+Projects/roz/spec.md
+budget.xlsx
+Projects
+Projects/site/index.html
+```
+
+`find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Without `-S`, matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
 
 ### `tags`: list every tag in use
 

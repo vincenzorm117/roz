@@ -504,6 +504,32 @@ struct FindCommandTests {
         #expect(try sandbox.roz("find", "-p", "-t", "work").lines.first == "a/  work")
     }
 
+    @Test("-S prints every match sorted by size across levels, with ties in the walk's order")
+    func size() throws {
+        // [Step] Make tagged files of different sizes at several depths, two of the same size, and a tagged folder
+        let sandbox = try Sandbox()
+        try sandbox.folder("a/deep", tags: ["work"])
+        for (path, bytes) in [("top.txt", 10), ("a/big.txt", 1000), ("a/deep/mid.txt", 100), ("same.txt", 100)] {
+            FileManager.default.createFile(atPath: sandbox.at(path).path, contents: Data(count: bytes))
+            try setTags(["work"], on: sandbox.at(path))
+        }
+
+        // [Step] Expect -S and --size to list largest first, the folder last, and equal sizes in breadth-first order
+        for flag in ["-S", "--size"] {
+            #expect(try runRoz(["find", flag, "work"], in: sandbox.url).lines == [
+                "a/big.txt",
+                "same.txt",
+                "a/deep/mid.txt",
+                "top.txt",
+                "a/deep",
+            ], "flag: \(flag)")
+        }
+
+        // [Step] Expect ties to follow the depth-first order with -d, and -t to still show the tags
+        #expect(try sandbox.roz("find", "-S", "-d", "work").lines.prefix(3) == ["a/big.txt", "a/deep/mid.txt", "same.txt"])
+        #expect(try sandbox.roz("find", "-S", "-t", "work").lines.first == "a/big.txt  work")
+    }
+
     @Test("Doesn't follow symlinked folders or enter packages")
     func symlinksAndPackages() throws {
         // [Step] Make a tagged file in a folder outside the search, and a symlink to that folder inside it
