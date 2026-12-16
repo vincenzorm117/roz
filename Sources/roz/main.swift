@@ -36,9 +36,9 @@ switch invocation.command {
 case .find(let tags, let order, let showTags):
     // [Case] `find`: search the whole tree for entries with every given tag
     exit(runFind(tags: tags, order: order, showTags: showTags))
-case .list(let tags, let showTags):
+case .list(let tags, let options):
     // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
-    exit(runList(tags: tags, showTags: showTags))
+    exit(runList(tags: tags, options: options))
 case .set(let tags, let files):
     // [Case] `set`: add the given tags to the given files
     exit(runSet(tags: tags, files: files))

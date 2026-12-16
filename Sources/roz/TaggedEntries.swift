@@ -6,19 +6,20 @@ struct TaggedEntry {
     let tags: [String]
 }
 
-/// Reads the working directory's entries and their tags, skipping hidden ones.
-/// Problems are reported as `roz: <command>: ...`. Returns `nil` if the
-/// directory can't be read; otherwise the entries that could be read, and
-/// whether any entry's tags couldn't be.
-func readTaggedEntries(for command: String) -> (entries: [TaggedEntry], failed: Bool)? {
-    // [Step] Read the current directory's entries, skipping hidden ones and prefetching their tag names
+/// Reads the working directory's entries and their tags, skipping hidden ones
+/// (dotfiles and files Finder hides) unless `includeHidden`. Problems are
+/// reported as `roz: <command>: ...`. Returns `nil` if the directory can't be
+/// read; otherwise the entries that could be read, and whether any entry's tags
+/// couldn't be.
+func readTaggedEntries(for command: String, includeHidden: Bool = false) -> (entries: [TaggedEntry], failed: Bool)? {
+    // [Step] Read the current directory's entries, skipping hidden ones unless asked not to, and prefetching their tag names
     let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let urls: [URL]
     do {
         urls = try FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.tagNamesKey],
-            options: [.skipsHiddenFiles]
+            options: includeHidden ? [] : [.skipsHiddenFiles]
         )
     } catch {
         // [Case] If the directory can't be read, report it and give up

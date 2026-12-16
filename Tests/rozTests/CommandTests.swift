@@ -72,6 +72,21 @@ struct ListCommandTests {
         #expect(misplaced.stderr == "roz: ls: -t must come before the tags (try 'roz ls -t <tag>')\n")
     }
 
+    @Test("-a includes hidden entries")
+    func all() throws {
+        // [Step] Make a hidden and a visible file
+        let sandbox = try Sandbox()
+        try sandbox.file(".secret", tags: ["work"])
+        try sandbox.file("visible", tags: ["work"])
+
+        // [Step] Expect -a and --all to list both, and a tag filter to still apply
+        for flag in ["-a", "--all"] {
+            #expect(try sandbox.roz(flag).lines == [".secret", "visible"], "flag: \(flag)")
+        }
+        #expect(try sandbox.roz("ls", "-a", "-t", "work").lines == [".secret  work", "visible  work"])
+        #expect(try sandbox.roz("-a", "nothing").lines == [])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output

@@ -3,7 +3,7 @@ let helpText = """
 Roz: work with Finder tags from the terminal.
 
 Usage:
-  roz [-d <dir>] [ls] [-t | -T] [<tag> ...]
+  roz [-d <dir>] [ls] [-a] [-t | -T] [<tag> ...]
       List the entries that have every tag (or all entries).
   roz [-d <dir>] find [-b | -d] [-t | -T] [<tag> ...]
       Search every folder below for entries that have every tag (or list every
@@ -26,6 +26,8 @@ Usage:
 Options:
   -d, --dir <dir>
       Work in <dir>, as if you had run 'cd <dir>' first. Must come right after 'roz'.
+  -a, --all (ls)
+      Include hidden entries, such as dotfiles.
   -t, --tags (ls and find)
       Show each entry's tags after its name.
   -T, --no-tags (ls and find)

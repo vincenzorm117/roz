@@ -67,7 +67,7 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [-t | -T] [<tag> ...]
+roz [-d <dir>] [ls] [-a] [-t | -T] [<tag> ...]
 roz [-d <dir>] find [-b | -d] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
@@ -77,7 +77,7 @@ roz help | -h | --help
 roz version | --version
 ```
 
-Tags match without regard to case, as in Finder: `work`, `Work` and `WORK` are the same tag. Hidden files and folders are skipped.
+Tags match without regard to case, as in Finder: `work`, `Work` and `WORK` are the same tag. Hidden files and folders are skipped unless you add `-a`.
 
 The examples below all run in this folder:
 
@@ -124,6 +124,17 @@ report.pdf
 $ roz ls -t work urgent
 budget.xlsx  Work, Urgent
 report.pdf   Work, Urgent
+```
+
+Hidden entries, such as dotfiles, are skipped unless you add `-a` (or `--all`). If the folder also had a hidden `.env` file:
+
+```
+$ roz -a
+.env
+budget.xlsx
+notes.txt
+Projects
+report.pdf
 ```
 
 To filter by a tag with the same name as a command, such as `set` or `find`, write `ls` out: `roz ls set`.

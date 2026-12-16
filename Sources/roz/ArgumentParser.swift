@@ -26,9 +26,9 @@ struct Invocation {
 
 /// The `command` rule: what Roz was asked to do.
 enum Command {
-    /// `ls [-t | -T] [<tag> ...]`, or the `roz [-t | -T] [<tag> ...]` shorthand: list
-    /// the entries that have every tag, with their tags if `showTags`.
-    case list(tags: [String], showTags: Bool)
+    /// `ls [<option> ...] [<tag> ...]`, or the `roz [<option> ...] [<tag> ...]`
+    /// shorthand: list the entries that have every tag, as `options` say.
+    case list(tags: [String], options: ListOptions)
 
     /// `set <file> [<file> ...] -- <tag> [<tag> ...]`: add the tags to the files.
     case set(tags: [String], files: [String])
@@ -51,6 +51,15 @@ enum Command {
     /// `find [-b | -d] [-t | -T] [<tag> ...]`: search the whole tree for entries with
     /// every tag, or list every entry, with their tags if `showTags`.
     case find(tags: [String], order: SearchOrder, showTags: Bool)
+}
+
+/// How `roz ls` lists entries, as set by its flags.
+struct ListOptions: Equatable {
+    /// `-t`/`--tags`: show each entry's tags after its name. Off by default, or with `-T`/`--no-tags`.
+    var showTags = false
+
+    /// `-a`/`--all`: include hidden entries.
+    var all = false
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -205,6 +214,12 @@ private let depthFlagNames = ["-d", "--depth"]
 /// The names of `ls`'s and `find`'s show-tags and hide-tags flags.
 private let tagsFlagNames = ["-t", "--tags"]
 private let noTagsFlagNames = ["-T", "--no-tags"]
+
+/// The names of the `-a`/`--all` flag, which includes hidden entries.
+private let allFlagNames = ["-a", "--all"]
+
+/// Every flag `ls` takes, so one after a tag can be reported as out of place.
+private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames
 
 /// `find-command = "find" , { find-option } , { tag } ;`
 /// `find-option = order-option | tags-option ;`
@@ -371,28 +386,39 @@ func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
     return values
 }
 
-/// `list-command = [ "ls" ] , { tags-option } , { tag } ;`
+/// `list-command = [ "ls" ] , { list-option } , { tag } ;`
+/// `list-option = tags-option | "-a" | "--all" ;`
 ///
-/// The `ls` keyword is optional: `roz [-t | -T] [<tag> ...]` is shorthand for
-/// `roz ls [-t | -T] [<tag> ...]`. Tags are hidden unless `-t`/`--tags` is
-/// given; the flags come before the tags, and the last one wins. To filter by
-/// a tag named `ls`, use `roz ls ls`.
+/// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
+/// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
+/// `-t`/`--tags` is given, and hidden entries are skipped unless `-a`/`--all`
+/// is. The flags come before the tags, in any order; of `-t` and `-T`, the last
+/// one wins. To filter by a tag named `ls`, use `roz ls ls`.
 func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] If the `ls` keyword was given, consume it
     if arguments.first == "ls" {
         arguments.removeFirst()
     }
 
-    // [Step] Read tags flags until something else comes up, letting the last one win
-    var showTags = false
-    while let tagsFlag = try parseTagsFlag(&arguments) {
-        showTags = tagsFlag
+    // [Step] Read flags until something else comes up
+    var options = ListOptions()
+    while true {
+        if let tagsFlag = try parseTagsFlag(&arguments) {
+            // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide the tags, letting the last one win
+            options.showTags = tagsFlag
+        } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
+            // [Case] `-a`/`--all`: include hidden entries
+            options.all = true
+        } else {
+            // [Case] Anything else starts the tags
+            break
+        }
     }
 
     // [Step] Read every remaining argument as a tag, rejecting ls's flags there
-    let tags = try parseTags(&arguments, command: "ls", flagNames: tagsFlagNames + noTagsFlagNames)
+    let tags = try parseTags(&arguments, command: "ls", flagNames: listFlagNames)
 
-    return .list(tags: tags, showTags: showTags)
+    return .list(tags: tags, options: options)
 }
 
 /// `{ tag }`: reads every remaining argument as a tag. One of `flagNames`

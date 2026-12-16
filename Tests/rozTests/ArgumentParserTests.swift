@@ -77,12 +77,30 @@ struct ArgumentParserTests {
     func listTagsFlags(flags: [String], expected: Bool) throws {
         // [Step] Parse the flags with and without the `ls` keyword, and expect the tag and the chosen setting
         for arguments in [flags + ["work"], ["ls"] + flags + ["work"]] {
-            guard case .list(let tags, let showTags) = try command(arguments) else {
+            guard case .list(let tags, let options) = try command(arguments) else {
                 Issue.record("expected .list")
                 return
             }
             #expect(tags == ["work"])
-            #expect(showTags == expected, "arguments: \(arguments)")
+            #expect(options.showTags == expected, "arguments: \(arguments)")
+        }
+    }
+
+    @Test("ls's -a includes hidden entries, in either spelling, mixed with the tags flags", arguments: [
+        ([String](), false),
+        (["-a"], true),
+        (["--all"], true),
+        (["-t", "-a", "-T"], true),
+    ])
+    func listAllFlag(flags: [String], expected: Bool) throws {
+        // [Step] Parse the flags with and without the `ls` keyword, and expect the tag and the chosen setting
+        for arguments in [flags + ["work"], ["ls"] + flags + ["work"]] {
+            guard case .list(let tags, let options) = try command(arguments) else {
+                Issue.record("expected .list")
+                return
+            }
+            #expect(tags == ["work"])
+            #expect(options.all == expected, "arguments: \(arguments)")
         }
     }
 
@@ -96,6 +114,8 @@ struct ArgumentParserTests {
         #expect(usageError(["work", "-t"]) == "ls: -t must come before the tags (try 'roz ls -t <tag>')")
         #expect(usageError(["ls", "work", "--no-tags"]) == "ls: --no-tags must come before the tags (try 'roz ls --no-tags <tag>')")
         #expect(usageError(["-t=x"]) == "-t: doesn't take a value")
+        #expect(usageError(["work", "--all"]) == "ls: --all must come before the tags (try 'roz ls --all <tag>')")
+        #expect(usageError(["-a=x"]) == "-a: doesn't take a value")
     }
 
     // MARK: -d / --dir
