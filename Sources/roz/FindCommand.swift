@@ -2,11 +2,11 @@ import Foundation
 
 /// The order `roz find` walks the tree in. Both find the same entries.
 enum SearchOrder {
-    /// `-d`/`--depth`, the default: a folder, then everything inside it, then its next sibling.
-    case depthFirst
-
-    /// `-b`/`--breadth`: every entry one level down, then two levels down, and so on.
+    /// `-b`/`--breadth`, the default: every entry one level down, then two levels down, and so on.
     case breadthFirst
+
+    /// `-d`/`--depth`: a folder, then everything inside it, then its next sibling.
+    case depthFirst
 }
 
 /// An entry found while walking the tree.

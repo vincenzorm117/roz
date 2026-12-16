@@ -291,9 +291,9 @@ struct FindCommandTests {
         return sandbox
     }
 
-    @Test("Depth-first lists a folder's contents right after it, by default and with -d")
+    @Test("Depth-first lists a folder's contents right after it, with -d")
     func depthFirst() throws {
-        // [Step] Search the tree with the default order and with each depth flag
+        // [Step] Search the tree with each depth flag
         let sandbox = try makeTree()
         let expected = [
             "a  work",
@@ -301,7 +301,7 @@ struct FindCommandTests {
             "b.txt  work, urgent",
             "c/z.txt  Work",
         ]
-        for flags in [[], ["-d"], ["--depth"]] {
+        for flags in [["-d"], ["--depth"]] {
             let result = try runRoz(["find"] + flags + ["work"], in: sandbox.url)
             #expect(result.status == 0)
             #expect(result.stderr == "")
@@ -309,17 +309,17 @@ struct FindCommandTests {
         }
     }
 
-    @Test("Breadth-first lists shallower matches first")
+    @Test("Breadth-first lists shallower matches first, by default and with -b")
     func breadthFirst() throws {
-        // [Step] Search the tree breadth-first with each flag, and expect each level before the next
+        // [Step] Search the tree with the default order and with each breadth flag, and expect each level before the next
         let sandbox = try makeTree()
-        for flag in ["-b", "--breadth"] {
-            #expect(try sandbox.roz("find", flag, "work").lines == [
+        for flags in [[], ["-b"], ["--breadth"]] {
+            #expect(try runRoz(["find"] + flags + ["work"], in: sandbox.url).lines == [
                 "a  work",
                 "b.txt  work, urgent",
                 "c/z.txt  Work",
                 "a/deep/x.txt  work",
-            ], "flag: \(flag)")
+            ], "flags: \(flags)")
         }
     }
 

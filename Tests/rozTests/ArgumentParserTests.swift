@@ -149,15 +149,15 @@ struct ArgumentParserTests {
 
     // MARK: find
 
-    @Test("find searches depth-first by default")
+    @Test("find searches breadth-first by default")
     func findDefaultOrder() throws {
-        // [Step] Parse `find` with two tags, and expect both tags and the depth-first order
+        // [Step] Parse `find` with two tags, and expect both tags and the breadth-first order
         guard case .find(let tags, let order) = try command(["find", "work", "urgent"]) else {
             Issue.record("expected .find")
             return
         }
         #expect(tags == ["work", "urgent"])
-        #expect(order == .depthFirst)
+        #expect(order == .breadthFirst)
     }
 
     @Test("find's order flags pick the order, and the last one wins", arguments: [
