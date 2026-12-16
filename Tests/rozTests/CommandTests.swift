@@ -120,6 +120,25 @@ struct ListCommandTests {
         #expect(try sandbox.roz("ls", "-r", "-t", "work").lines == ["file10.txt  work", "file2.txt   work"])
     }
 
+    @Test("-S sorts largest first, folders as 0 and ties by name, and -r reverses that")
+    func size() throws {
+        // [Step] Make files of different sizes, two of the same size, and a folder with a big file inside
+        let sandbox = try Sandbox()
+        for (name, bytes) in [("small", 10), ("big", 1000), ("mid-b", 100), ("mid-a", 100)] {
+            FileManager.default.createFile(atPath: sandbox.at(name).path, contents: Data(count: bytes))
+        }
+        try sandbox.folder("Folder")
+        FileManager.default.createFile(atPath: sandbox.at("Folder/huge").path, contents: Data(count: 5000))
+
+        // [Step] Expect -S and --size to sort largest first, with the folder last and equal sizes in Finder's order
+        for flag in ["-S", "--size"] {
+            #expect(try sandbox.roz(flag).lines == ["big", "mid-a", "mid-b", "small", "Folder"], "flag: \(flag)")
+        }
+
+        // [Step] Expect -r with -S to list smallest first
+        #expect(try sandbox.roz("-S", "-r").lines == ["Folder", "small", "mid-b", "mid-a", "big"])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output

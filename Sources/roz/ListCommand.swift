@@ -6,8 +6,9 @@ import Foundation
 /// columns instead: the entry's name, then its tags separated by commas. Tag
 /// names match without regard to case, as in Finder. Hidden entries are skipped
 /// unless `options.all` (`-a`/`--all`), and folder names end in `/` with
-/// `options.slash` (`-p`/`--slash`). Entries are in Finder's order, or the
-/// reverse with `options.reverse` (`-r`/`--reverse`). Returns the exit code.
+/// `options.slash` (`-p`/`--slash`). Entries are in Finder's order, or largest
+/// first with `options.bySize` (`-S`/`--size`), and the reverse of either with
+/// `options.reverse` (`-r`/`--reverse`). Returns the exit code.
 func runList(tags: [String], options: ListOptions) -> Int32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
     guard let (entries, failed) = readTaggedEntries(for: "ls", includeHidden: options.all) else {
@@ -19,6 +20,11 @@ func runList(tags: [String], options: ListOptions) -> Int32 {
 
     // [Step] Keep the entries that have every wanted tag (with no wanted tags, every entry is kept)
     var matches = entries.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }
+
+    // [Case] With `-S`/`--size`, sort the matches largest first, keeping Finder's order between equal sizes
+    if options.bySize {
+        matches.sort { $0.size != $1.size ? $0.size > $1.size : finderOrder($0.name, $1.name) }
+    }
 
     // [Case] With `-r`/`--reverse`, list the matches last to first
     if options.reverse {

@@ -67,7 +67,7 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [-a] [-p] [-r] [-t | -T] [<tag> ...]
+roz [-d <dir>] [ls] [-a] [-p] [-r] [-S] [-t | -T] [<tag> ...]
 roz [-d <dir>] find [-b | -d] [-a] [-p] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
@@ -145,6 +145,16 @@ report.pdf
 Projects
 notes.txt
 budget.xlsx
+```
+
+Add `-S` (or `--size`) to sort by size, largest first. Folders count as size 0, since their contents aren't added up, and entries of the same size stay in Finder's order. With `-r`, the smallest come first.
+
+```
+$ roz -S
+report.pdf
+budget.xlsx
+notes.txt
+Projects
 ```
 
 Add `-p` (or `--slash`) to put a `/` after folder names, as `ls -p` does. Packages such as `.app` bundles count as folders; symlinks don't.
