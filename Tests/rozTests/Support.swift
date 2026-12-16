@@ -9,8 +9,13 @@ struct RunResult {
 
     /// Standard output split into lines, without the final empty one.
     var lines: [String] {
+        // [Case] No output is no lines, not one empty line
+        if stdout.isEmpty {
+            return []
+        }
+
         // [Step] Split on newlines, dropping the empty piece after a final newline
-        Array(stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).dropLast(stdout.hasSuffix("\n") ? 1 : 0))
+        return Array(stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).dropLast(stdout.hasSuffix("\n") ? 1 : 0))
     }
 }
 
