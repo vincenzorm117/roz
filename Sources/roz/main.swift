@@ -18,9 +18,9 @@ switch invocation.command {
 case .help:
     // [Case] `help`, `-h` or `--help`: print the help text
     exit(runHelp())
-case .version(let numberOnly):
-    // [Case] `--version` or `version`: print the version
-    exit(runVersion(numberOnly: numberOnly))
+case .version:
+    // [Case] `version` or `--version`: print the version number
+    exit(runVersion())
 default:
     // [Case] Any other command runs in the `-d` directory, below
     break

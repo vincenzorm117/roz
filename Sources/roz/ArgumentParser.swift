@@ -44,9 +44,8 @@ enum Command {
     /// `help`, `-h` or `--help`: show the help text.
     case help
 
-    /// `--version`: show `roz <version>`; `version`: show just the version
-    /// number, when `numberOnly` is true.
-    case version(numberOnly: Bool)
+    /// `version` or `--version`: show the version number.
+    case version
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -139,16 +138,10 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
         return .help
     }
 
-    // [Case] `--version` asks for the version, as `roz <version>`
-    if arguments.first == "--version" {
+    // [Case] `version` or `--version` asks for the version number
+    if let first = arguments.first, versionNames.contains(first) {
         try parseAlone(&arguments)
-        return .version(numberOnly: false)
-    }
-
-    // [Case] `version` asks for just the version number
-    if arguments.first == "version" {
-        try parseAlone(&arguments)
-        return .version(numberOnly: true)
+        return .version
     }
 
     // [Case] `set` starts a set command
@@ -178,7 +171,10 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
 /// The names `help-command` can be given as.
 private let helpNames = ["help", "-h", "--help"]
 
-/// `help-command = "help" | "-h" | "--help" ;` and `version-command = "--version" | "version" ;`
+/// The names `version-command` can be given as.
+private let versionNames = ["version", "--version"]
+
+/// `help-command = "help" | "-h" | "--help" ;` and `version-command = "version" | "--version" ;`
 ///
 /// Consumes the keyword, which must be the last argument. To filter by a tag
 /// named `help` or `version`, use `roz ls help` or `roz ls version`.

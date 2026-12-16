@@ -15,10 +15,8 @@ Usage:
       Remove every tag from each file.
   roz help | -h | --help
       Show this help.
-  roz --version
-      Show Roz's version, as 'roz <version>'.
-  roz version
-      Show just the version number.
+  roz version | --version
+      Show Roz's version number.
 
 Options:
   -d, --dir <dir>
@@ -34,10 +32,9 @@ func runHelp() -> Int32 {
     return 0
 }
 
-/// `roz --version`: prints `roz <version>`. `roz version` (`numberOnly`): prints
-/// just the version number, for scripts. Returns the exit code.
-func runVersion(numberOnly: Bool) -> Int32 {
-    // [Case] `roz version` prints the bare number; `roz --version` names the program too
-    print(numberOnly ? rozVersion : "roz \(rozVersion)")
+/// `roz version`, `roz --version`: prints the version number, such as `0.1.2`
+/// or `dev`. Returns the exit code.
+func runVersion() -> Int32 {
+    print(rozVersion)
     return 0
 }
