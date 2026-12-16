@@ -173,6 +173,40 @@ fn number(
         .and_then(|value| value.downcast::<NSNumber>().ok())
 }
 
+/// Reads the Finder tag names of the file at `path`. A symlink's target is read.
+pub fn tag_names(path: &Path) -> Result<Vec<String>, FoundationError> {
+    autoreleasepool(|_| {
+        // SAFETY: this static is a constant NSString key that Foundation defines and never frees.
+        let key = unsafe { NSURLTagNamesKey };
+
+        // [Step] Read just the tag names, from a fresh URL so no earlier value is cached
+        let values = file_url(path)
+            .resourceValuesForKeys_error(&NSArray::from_slice(&[key]))
+            .map_err(|error| FoundationError::from_ns(&error))?;
+
+        // [Step] Turn them into strings; a file without tags has none
+        Ok(string_array(&values, key))
+    })
+}
+
+/// Replaces the Finder tags of the file at `path` with `tags`. A symlink's
+/// target is changed. A tag Finder already knows, such as `Red`, gets
+/// Finder's color for it, and tags the file keeps keep their colors.
+pub fn set_tag_names(path: &Path, tags: &[String]) -> Result<(), FoundationError> {
+    autoreleasepool(|_| {
+        // [Step] Build the new list of names as an array of strings
+        let names: Vec<Retained<NSString>> =
+            tags.iter().map(|tag| NSString::from_str(tag)).collect();
+        let array = NSArray::from_retained_slice(&names);
+        let value: &AnyObject = &array;
+
+        // [Step] Write it as the file's tag names
+        // SAFETY: NSURLTagNamesKey is a constant key, and its value must be an array of strings, which `value` is.
+        unsafe { file_url(path).setResourceValue_forKey_error(Some(value), NSURLTagNamesKey) }
+            .map_err(|error| FoundationError::from_ns(&error))
+    })
+}
+
 /// A file URL for `path`, relative to the current directory unless it's absolute.
 fn file_url(path: &Path) -> Retained<NSURL> {
     NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()))
@@ -276,6 +310,47 @@ mod tests {
         assert_eq!(names(false), ["visible"]);
         assert_eq!(names(true), [".secret", "visible"]);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn set_tag_names_round_trips_through_tag_names() {
+        // [Step] Make an untagged file, and expect it to have no tags
+        let folder = temp_folder("tags");
+        let file = folder.join("file");
+        fs::write(&file, "").unwrap();
+        assert_eq!(tag_names(&file).unwrap(), Vec::<String>::new());
+
+        // [Step] Tag it, and expect the tags back in the same order
+        let tags = vec!["Work".to_string(), "Needs review".to_string()];
+        set_tag_names(&file, &tags).unwrap();
+        assert_eq!(tag_names(&file).unwrap(), tags);
+
+        // [Step] Expect the listing to see the same tags
+        assert_eq!(entries(&folder, false)[0].tags, tags);
+
+        // [Step] Clear them, and expect none left
+        set_tag_names(&file, &[]).unwrap();
+        assert_eq!(tag_names(&file).unwrap(), Vec::<String>::new());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn tag_names_follows_a_symlink() {
+        // [Step] Make a file and a link to it, and tag the file through the link
+        let folder = temp_folder("symlink");
+        fs::write(folder.join("target"), "").unwrap();
+        std::os::unix::fs::symlink(folder.join("target"), folder.join("link")).unwrap();
+        set_tag_names(&folder.join("link"), &["Work".to_string()]).unwrap();
+
+        // [Step] Expect the target itself to have the tag
+        assert_eq!(tag_names(&folder.join("target")).unwrap(), ["Work"]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn tag_names_reports_a_missing_file() {
+        // [Step] Expect an error for a file that doesn't exist
+        assert!(tag_names(Path::new("/no/such/file")).is_err());
     }
 
     #[test]
