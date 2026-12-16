@@ -1,6 +1,6 @@
 import Foundation
 
-/// `roz rm <tag> [<tag> ...] -- <file> [<file> ...]`: removes the tags from each
+/// `roz rm <file> [<file> ...] -- <tag> [<tag> ...]`: removes the tags from each
 /// file, keeping its other tags (and their colors). Tags match without regard
 /// to case, and a tag the file doesn't have is ignored. Every file must exist
 /// before any is changed. A symlink's target is changed. Returns the exit code.

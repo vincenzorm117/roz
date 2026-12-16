@@ -29,7 +29,7 @@ enum Command {
     /// `ls [<tag> ...]`, or the `roz [<tag> ...]` shorthand: list the entries that have every tag.
     case list(tags: [String])
 
-    /// `set <tag> [<tag> ...] -- <file> [<file> ...]`: add the tags to the files.
+    /// `set <file> [<file> ...] -- <tag> [<tag> ...]`: add the tags to the files.
     case set(tags: [String], files: [String])
 
     /// `tags`: list every tag in use, with counts.
@@ -38,7 +38,7 @@ enum Command {
     /// `clear <file> [<file> ...]`: remove every tag from the files.
     case clear(files: [String])
 
-    /// `rm <tag> [<tag> ...] -- <file> [<file> ...]`: remove the tags from the files.
+    /// `rm <file> [<file> ...] -- <tag> [<tag> ...]`: remove the tags from the files.
     case remove(tags: [String], files: [String])
 }
 
@@ -150,54 +150,56 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     return try parseList(&arguments)
 }
 
-/// `set-command = "set" , tag , { tag } , "--" , file , { file } ;`
+/// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
 ///
 /// To filter by a tag named `set`, use `roz ls set`.
 func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
-    let (tags, files) = try parseTagsThenFiles(&arguments, command: "set")
+    let (files, tags) = try parseFilesThenTags(&arguments, command: "set")
     return .set(tags: tags, files: files)
 }
 
-/// `rm-command = "rm" , tag , { tag } , "--" , file , { file } ;`
+/// `rm-command = "rm" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
 ///
 /// To filter by a tag named `rm`, use `roz ls rm`.
 func parseRemove(_ arguments: inout ArraySlice<String>) throws -> Command {
-    let (tags, files) = try parseTagsThenFiles(&arguments, command: "rm")
+    let (files, tags) = try parseFilesThenTags(&arguments, command: "rm")
     return .remove(tags: tags, files: files)
 }
 
-/// `command , tag , { tag } , "--" , file , { file }`: the shape shared by `set`
-/// and `rm`. Tags come before `--` and files after it.
-func parseTagsThenFiles(_ arguments: inout ArraySlice<String>, command: String) throws -> (tags: [String], files: [String]) {
+/// `command , file-word , { file-word } , "--" , tag-arg , { tag-arg }`: the
+/// shape shared by `set` and `rm`. Files come before `--` and tags after it.
+/// A file before `--` can't start with `-`, since that would be an option
+/// (`./-notes.txt` reaches one that does). A tag after `--` can.
+func parseFilesThenTags(_ arguments: inout ArraySlice<String>, command: String) throws -> (files: [String], tags: [String]) {
     // [Step] Consume the command keyword
     arguments.removeFirst()
-    let usage = "usage: roz \(command) <tag> [<tag> ...] -- <file> [<file> ...]"
+    let usage = "usage: roz \(command) <file> [<file> ...] -- <tag> [<tag> ...]"
 
-    // [Step] Read tags up to the `--` separator
-    var tags: [String] = []
+    // [Step] Read files up to the `--` separator
+    var files: [String] = []
     while let next = arguments.first, next != "--" {
-        tags.append(try parseWord(&arguments))
+        files.append(try parseWord(&arguments))
     }
-
-    // [Case] At least one tag is required
-    if tags.isEmpty {
-        throw UsageError(message: "\(command): no tags given (\(usage))")
-    }
-
-    // [Case] The `--` separator is required, so a file is never mistaken for a tag
-    guard arguments.popFirst() == "--" else {
-        throw UsageError(message: "\(command): missing '--' between tags and files (try 'roz \(command) \(tags[0]) -- <file>')")
-    }
-
-    // [Step] Read every remaining argument as a file
-    let files = try parseFiles(&arguments)
 
     // [Case] At least one file is required
     if files.isEmpty {
         throw UsageError(message: "\(command): no files given (\(usage))")
     }
 
-    return (tags, files)
+    // [Case] The `--` separator is required, so a tag is never mistaken for a file
+    guard arguments.popFirst() == "--" else {
+        throw UsageError(message: "\(command): missing '--' between files and tags (try 'roz \(command) \(files[0]) -- <tag>')")
+    }
+
+    // [Step] Read every remaining argument as a tag, even one starting with `-`
+    let tags = try parseRemaining(&arguments)
+
+    // [Case] At least one tag is required
+    if tags.isEmpty {
+        throw UsageError(message: "\(command): no tags given (\(usage))")
+    }
+
+    return (files, tags)
 }
 
 /// `tags-command = "tags" ;`
@@ -228,7 +230,7 @@ func parseClear(_ arguments: inout ArraySlice<String>) throws -> Command {
     arguments.removeFirst()
 
     // [Step] Read every remaining argument as a file
-    let files = try parseFiles(&arguments)
+    let files = try parseRemaining(&arguments)
 
     // [Case] At least one file is required
     if files.isEmpty {
@@ -238,22 +240,23 @@ func parseClear(_ arguments: inout ArraySlice<String>) throws -> Command {
     return .clear(files: files)
 }
 
-/// `{ file }`: reads every remaining argument as a file path.
+/// Reads every remaining argument as is: the files after `clear`, or the tags
+/// after `--` in `set` and `rm`.
 ///
-/// `file = ? any non-empty argument ? ;`. Unlike a word, a file can start with
-/// `-`, since it always comes after `--` or `clear`.
-func parseFiles(_ arguments: inout ArraySlice<String>) throws -> [String] {
-    // [Step] Read paths until the arguments run out
-    var files: [String] = []
-    while let file = arguments.popFirst() {
-        // [Case] An empty argument isn't a path
-        if file.isEmpty {
+/// Each is `? any non-empty argument ? ;`. Unlike a word, it can start with
+/// `-`, since nothing after `clear` or `--` is an option.
+func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
+    // [Step] Read arguments until they run out
+    var values: [String] = []
+    while let value = arguments.popFirst() {
+        // [Case] An empty argument is neither a file nor a tag
+        if value.isEmpty {
             throw UsageError(message: "empty argument")
         }
-        files.append(file)
+        values.append(value)
     }
 
-    return files
+    return values
 }
 
 /// `list-command = [ "ls" ] , { tag } ;`

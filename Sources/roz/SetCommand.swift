@@ -1,6 +1,6 @@
 import Foundation
 
-/// `roz set <tag> [<tag> ...] -- <file> [<file> ...]`: adds the tags to each file,
+/// `roz set <file> [<file> ...] -- <tag> [<tag> ...]`: adds the tags to each file,
 /// keeping the tags (and their colors) it already has. A tag the file already
 /// has, in any case, is left as it is. Every file must exist before any is
 /// tagged. A symlink's target is tagged. Returns the exit code.
