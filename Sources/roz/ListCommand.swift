@@ -1,56 +1,27 @@
 import Foundation
 
 /// `roz ls [<tag> ...]`: prints the entries of the current directory that have
-/// every given Finder tag, or every entry when no tags are given. Tag names
+/// every given Finder tag, or every entry when no tags are given, in two
+/// columns: the entry's name, then its tags separated by commas. Tag names
 /// match without regard to case, as in Finder. Hidden entries are skipped.
 /// Returns the exit code.
 func runList(tags: [String]) -> Int32 {
-    // [Step] Read the current directory's entries, skipping hidden ones and prefetching their tag names
-    let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    let entries: [URL]
-    do {
-        entries = try FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.tagNamesKey],
-            options: [.skipsHiddenFiles]
-        )
-    } catch {
-        // [Case] If the directory can't be read, report it and exit with an error
-        printError("ls: \(directory.path): \(error.localizedDescription)")
+    // [Case] If the directory can't be read, exit with an error (the problem was already reported)
+    guard let (entries, failed) = readTaggedEntries(for: "ls") else {
         return 1
     }
 
     // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case
     let wanted = Set(tags.map { $0.lowercased() })
-    var exitCode: Int32 = 0
-    var matches: [String] = []
 
-    // [Step] Check each entry's tags against the wanted tags
-    for entry in entries {
-        // [Step] Read the entry's tag names; an entry with no tags gets an empty list
-        let entryTags: [String]
-        do {
-            entryTags = try entry.resourceValues(forKeys: [.tagNamesKey]).tagNames ?? []
-        } catch {
-            // [Case] If the entry's tags can't be read, report it, remember the failure, and move on to the next entry
-            printError("ls: \(entry.lastPathComponent): \(error.localizedDescription)")
-            exitCode = 1
-            continue
-        }
+    // [Step] Keep the entries that have every wanted tag (with no wanted tags, every entry is kept)
+    let matches = entries.filter { wanted.isSubset(of: Set($0.tags.map { $0.lowercased() })) }
 
-        // [Case] If the entry has every wanted tag, keep its name (with no wanted tags, every entry is kept)
-        if wanted.isSubset(of: Set(entryTags.map { $0.lowercased() })) {
-            matches.append(entry.lastPathComponent)
-        }
-    }
-
-    // [Step] Print the matching names in Finder's sort order (file2 before file10)
-    for name in matches.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
-        print(name)
-    }
+    // [Step] Print each match's name, then its tags
+    printColumns(matches.map { ($0.name, $0.tags.joined(separator: ", ")) })
 
     // [Step] Exit with 1 if any entry couldn't be read, otherwise 0
-    return exitCode
+    return failed ? 1 : 0
 }
 
 /// Prints `roz: <message>` to standard error.

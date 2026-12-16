@@ -20,17 +20,35 @@ struct Invocation {
     /// Whether `-d`/`--dir` was given on the command line.
     var directoryWasGiven: Bool
 
-    /// The command to run, or `nil` when none was given.
-    var command: Command?
+    /// The command to run. Without `ls`, this is the `roz [<tag> ...]` shorthand for `ls`.
+    var command: Command
 }
 
 /// The `command` rule: what Roz was asked to do.
 enum Command {
-    /// `ls [<tag> ...]`: list the entries that have every tag.
+    /// `ls [<tag> ...]`, or the `roz [<tag> ...]` shorthand: list the entries that have every tag.
     case list(tags: [String])
 
-    /// Any other words. Roz doesn't act on these yet.
-    case other(words: [String])
+    /// `set <file> [<file> ...] -- <tag> [<tag> ...]`: add the tags to the files.
+    case set(tags: [String], files: [String])
+
+    /// `tags`: list every tag in use, with counts.
+    case tags
+
+    /// `clear <file> [<file> ...]`: remove every tag from the files.
+    case clear(files: [String])
+
+    /// `rm <file> [<file> ...] -- <tag> [<tag> ...]`: remove the tags from the files.
+    case remove(tags: [String], files: [String])
+
+    /// `help`, `-h` or `--help`: show the help text.
+    case help
+
+    /// `version` or `--version`: show the version number.
+    case version
+
+    /// `find [-b | -d] [<tag> ...]`: search the whole tree for entries with every tag, or list every entry.
+    case find(tags: [String], order: SearchOrder)
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -43,7 +61,7 @@ func parseArguments(_ arguments: [String]) throws -> Invocation {
     let directory = try parseDirectory(&remaining)
 
     // [Step] Read the optional command from what's left
-    let command = try parseCommand(&remaining, directoryWasGiven: directory != nil)
+    let command = try parseCommand(&remaining)
 
     // [Step] Fall back to the directory Roz was run from when no `-d` was given
     return Invocation(
@@ -58,87 +76,308 @@ func parseArguments(_ arguments: [String]) throws -> Invocation {
 /// Returns the directory, or `nil` without consuming anything when the next
 /// argument isn't `-d`/`--dir`.
 func parseDirectory(_ arguments: inout ArraySlice<String>) throws -> String? {
-    // [Case] If the next argument isn't any form of `-d`/`--dir`, leave it for the command
-    guard let option = arguments.first, let match = option.wholeMatch(of: directoryOptionPattern) else {
+    // [Case] If the next argument isn't `-d`/`--dir`, leave it for the command
+    guard let flag = try parseFlag(&arguments, names: directoryFlagNames, takesValue: true),
+          let directory = flag.value else {
         return nil
-    }
-
-    // [Step] Consume the option; its name is `-d` or `--dir` without any `=value`
-    arguments.removeFirst()
-    let optionName = String(match.1)
-    let directory: String
-
-    if let value = match.2 {
-        // [Case] `=` form: the directory is everything after the first `=`
-        directory = String(value)
-    } else {
-        // [Case] Space-separated form: the directory is the next argument
-        guard let value = arguments.popFirst() else {
-            throw UsageError(message: "\(option): missing directory (usage: roz -d <dir> ...)")
-        }
-        directory = value
-    }
-
-    // [Case] An empty directory, as in `-d=` or `-d ""`, is a usage error
-    if directory.isEmpty {
-        throw UsageError(message: "\(option): missing directory (usage: roz -d <dir> ...)")
     }
 
     // [Case] A directory can't start with `-`; suggest `./` to reach one whose name does
     if directory.hasPrefix("-") {
-        throw UsageError(message: "\(optionName): directory can't start with '-' (try 'roz \(optionName) ./\(directory)')")
+        throw UsageError(message: "\(flag.name): directory can't start with '-' (try 'roz \(flag.name) ./\(directory)')")
     }
 
     return directory
 }
 
-/// `command = list-command | other-words ;`
+/// A flag read by `parseFlag`: the name it was given as, and its value if it takes one.
+struct Flag {
+    /// The flag's name as typed, without any `=value`, such as `-d` or `--dir`.
+    let name: String
+
+    /// The flag's value, or `nil` for a flag that doesn't take one.
+    let value: String?
+}
+
+/// Reads one flag from the front of `arguments`, if it's one of `names`.
 ///
-/// Returns `nil` when there are no arguments left.
-func parseCommand(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command? {
-    // [Case] If there are no arguments left, there's no command
-    guard let first = arguments.first else {
+/// A flag that doesn't take a value is written alone (`-v`, `--verbose`). A flag
+/// that takes a value is written `-a value`, `-a=value`, `--dir value` or
+/// `--dir=value`. Returns `nil` without consuming anything when the next
+/// argument isn't one of `names`.
+func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValue: Bool) throws -> Flag? {
+    // [Case] If the next argument isn't one of these flags, leave it alone
+    guard let argument = arguments.first,
+          let (name, equalsValue) = splitFlag(argument),
+          names.contains(name) else {
         return nil
     }
 
-    // [Case] `ls` starts a list command
-    if first == "ls" {
-        return try parseList(&arguments, directoryWasGiven: directoryWasGiven)
+    // [Step] Consume the flag
+    arguments.removeFirst()
+
+    // [Case] A flag without a value can't be given one with `=`
+    if !takesValue {
+        if equalsValue != nil {
+            throw UsageError(message: "\(name): doesn't take a value")
+        }
+        return Flag(name: name, value: nil)
     }
 
-    // [Case] Anything else is a run of other words
-    return try parseOtherWords(&arguments, directoryWasGiven: directoryWasGiven)
+    // [Step] Take the value from after the `=`, or else from the next argument
+    guard let value = equalsValue ?? arguments.popFirst(), !value.isEmpty else {
+        // [Case] A missing or empty value, as in `-d`, `-d=` or `-d ""`, is a usage error
+        throw UsageError(message: "\(name): missing value")
+    }
+
+    return Flag(name: name, value: value)
 }
 
-/// `list-command = "ls" , { tag } ;`
-func parseList(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Consume the `ls` keyword
+/// `command = help-command | version-command | find-command | set-command | rm-command | tags-command | clear-command | list-command ;`
+func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Case] `help`, `-h` or `--help` asks for the help text
+    if let first = arguments.first, helpNames.contains(first) {
+        try parseAlone(&arguments)
+        return .help
+    }
+
+    // [Case] `version` or `--version` asks for the version number
+    if let first = arguments.first, versionNames.contains(first) {
+        try parseAlone(&arguments)
+        return .version
+    }
+
+    // [Case] `find` starts a find command
+    if arguments.first == "find" {
+        return try parseFind(&arguments)
+    }
+
+    // [Case] `set` starts a set command
+    if arguments.first == "set" {
+        return try parseSet(&arguments)
+    }
+
+    // [Case] `rm` starts an rm command
+    if arguments.first == "rm" {
+        return try parseRemove(&arguments)
+    }
+
+    // [Case] `tags` starts a tags command
+    if arguments.first == "tags" {
+        return try parseTagsCommand(&arguments)
+    }
+
+    // [Case] `clear` starts a clear command
+    if arguments.first == "clear" {
+        return try parseClear(&arguments)
+    }
+
+    // [Case] Anything else is `ls`, which can be written without the keyword
+    return try parseList(&arguments)
+}
+
+/// The names `help-command` can be given as.
+private let helpNames = ["help", "-h", "--help"]
+
+/// The names `version-command` can be given as.
+private let versionNames = ["version", "--version"]
+
+/// `help-command = "help" | "-h" | "--help" ;` and `version-command = "version" | "--version" ;`
+///
+/// Consumes the keyword, which must be the last argument. To filter by a tag
+/// named `help` or `version`, use `roz ls help` or `roz ls version`.
+func parseAlone(_ arguments: inout ArraySlice<String>) throws {
+    // [Step] Consume the keyword
+    let keyword = arguments.removeFirst()
+
+    // [Case] If anything follows, it's a usage error
+    if !arguments.isEmpty {
+        throw UsageError(message: "\(keyword): takes no arguments")
+    }
+}
+
+/// The names of `find`'s breadth-first and depth-first flags.
+private let breadthFlagNames = ["-b", "--breadth"]
+private let depthFlagNames = ["-d", "--depth"]
+
+/// `find-command = "find" , { order-option } , { tag } ;`
+/// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
+///
+/// With no tags, every entry matches. The search is breadth-first unless a
+/// flag says otherwise. The order flags
+/// come before the tags, and the last one wins. After `find`,
+/// `-d` means `--depth`; `--dir` is still an error. To filter by a tag named
+/// `find`, use `roz ls find`.
+func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `find` keyword
     arguments.removeFirst()
+    var order = SearchOrder.breadthFirst
+
+    // [Step] Read order flags until something else comes up, letting the last one win
+    while true {
+        if try parseFlag(&arguments, names: breadthFlagNames, takesValue: false) != nil {
+            // [Case] `-b`/`--breadth`: search breadth-first
+            order = .breadthFirst
+        } else if try parseFlag(&arguments, names: depthFlagNames, takesValue: false) != nil {
+            // [Case] `-d`/`--depth`: search depth-first
+            order = .depthFirst
+        } else {
+            // [Case] Anything else starts the tags
+            break
+        }
+    }
 
     // [Step] Read every remaining argument as a tag
     var tags: [String] = []
-    while !arguments.isEmpty {
-        tags.append(try parseWord(&arguments, directoryWasGiven: directoryWasGiven))
+    while let next = arguments.first {
+        // [Case] An order flag after a tag is out of place
+        if let name = splitFlag(next)?.name, (breadthFlagNames + depthFlagNames).contains(name) {
+            throw UsageError(message: "find: \(name) must come before the tags (try 'roz find \(name) <tag>')")
+        }
+        tags.append(try parseWord(&arguments))
     }
 
-    return .list(tags: tags)
+    return .find(tags: tags, order: order)
 }
 
-/// `other-words = word , { word } ;`
-func parseOtherWords(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> Command {
-    // [Step] Read every remaining argument as a word
-    var words: [String] = []
-    while !arguments.isEmpty {
-        words.append(try parseWord(&arguments, directoryWasGiven: directoryWasGiven))
+/// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
+///
+/// To filter by a tag named `set`, use `roz ls set`.
+func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
+    let (files, tags) = try parseFilesThenTags(&arguments, command: "set")
+    return .set(tags: tags, files: files)
+}
+
+/// `rm-command = "rm" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
+///
+/// To filter by a tag named `rm`, use `roz ls rm`.
+func parseRemove(_ arguments: inout ArraySlice<String>) throws -> Command {
+    let (files, tags) = try parseFilesThenTags(&arguments, command: "rm")
+    return .remove(tags: tags, files: files)
+}
+
+/// `command , file-word , { file-word } , "--" , tag-arg , { tag-arg }`: the
+/// shape shared by `set` and `rm`. Files come before `--` and tags after it.
+/// A file before `--` can't start with `-`, since that would be an option
+/// (`./-notes.txt` reaches one that does). A tag after `--` can.
+func parseFilesThenTags(_ arguments: inout ArraySlice<String>, command: String) throws -> (files: [String], tags: [String]) {
+    // [Step] Consume the command keyword
+    arguments.removeFirst()
+    let usage = "usage: roz \(command) <file> [<file> ...] -- <tag> [<tag> ...]"
+
+    // [Step] Read files up to the `--` separator
+    var files: [String] = []
+    while let next = arguments.first, next != "--" {
+        files.append(try parseWord(&arguments))
     }
 
-    return .other(words: words)
+    // [Case] At least one file is required
+    if files.isEmpty {
+        throw UsageError(message: "\(command): no files given (\(usage))")
+    }
+
+    // [Case] The `--` separator is required, so a tag is never mistaken for a file
+    guard arguments.popFirst() == "--" else {
+        throw UsageError(message: "\(command): missing '--' between files and tags (try 'roz \(command) \(files[0]) -- <tag>')")
+    }
+
+    // [Step] Read every remaining argument as a tag, even one starting with `-`
+    let tags = try parseRemaining(&arguments)
+
+    // [Case] At least one tag is required
+    if tags.isEmpty {
+        throw UsageError(message: "\(command): no tags given (\(usage))")
+    }
+
+    return (files, tags)
+}
+
+/// `tags-command = "tags" ;`
+///
+/// `tags` takes no arguments. To filter by a tag named `tags`, use `roz ls tags`.
+func parseTagsCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `tags` keyword
+    arguments.removeFirst()
+
+    // [Case] If anything follows, report the first extra argument
+    if let extra = arguments.first {
+        // [Case] An option gets the same error it would anywhere else
+        if extra.hasPrefix("-") {
+            throw unsupportedOptionError(extra)
+        }
+        throw UsageError(message: "tags: takes no arguments (to list entries tagged 'tags', use 'roz ls tags')")
+    }
+
+    return .tags
+}
+
+/// `clear-command = "clear" , file , { file } ;`
+///
+/// Every argument after `clear` is a file, even one starting with `-`, so
+/// `clear` takes no options. To filter by a tag named `clear`, use `roz ls clear`.
+func parseClear(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `clear` keyword
+    arguments.removeFirst()
+
+    // [Step] Read every remaining argument as a file
+    let files = try parseRemaining(&arguments)
+
+    // [Case] At least one file is required
+    if files.isEmpty {
+        throw UsageError(message: "clear: no files given (usage: roz clear <file> [<file> ...])")
+    }
+
+    return .clear(files: files)
+}
+
+/// Reads every remaining argument as is: the files after `clear`, or the tags
+/// after `--` in `set` and `rm`.
+///
+/// Each is `? any non-empty argument ? ;`. Unlike a word, it can start with
+/// `-`, since nothing after `clear` or `--` is an option.
+func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
+    // [Step] Read arguments until they run out
+    var values: [String] = []
+    while let value = arguments.popFirst() {
+        // [Case] An empty argument is neither a file nor a tag
+        if value.isEmpty {
+            throw UsageError(message: "empty argument")
+        }
+        values.append(value)
+    }
+
+    return values
+}
+
+/// `list-command = [ "ls" ] , { tag } ;`
+///
+/// The `ls` keyword is optional: `roz [<tag> ...]` is shorthand for
+/// `roz ls [<tag> ...]`. To filter by a tag named `ls`, use `roz ls ls`.
+func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Case] If the `ls` keyword was given, consume it
+    if arguments.first == "ls" {
+        arguments.removeFirst()
+    }
+
+    // [Step] Read every remaining argument as a tag
+    return .list(tags: try parseTags(&arguments))
+}
+
+/// `{ tag }`: reads every remaining argument as a tag.
+func parseTags(_ arguments: inout ArraySlice<String>) throws -> [String] {
+    // [Step] Read words until the arguments run out
+    var tags: [String] = []
+    while !arguments.isEmpty {
+        tags.append(try parseWord(&arguments))
+    }
+
+    return tags
 }
 
 /// `word = ? any non-empty argument that doesn't start with "-" ? ;`
 ///
-/// Consumes one argument. `directoryWasGiven` picks the right message for a misplaced `-d`.
-func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) throws -> String {
+/// Consumes one argument.
+func parseWord(_ arguments: inout ArraySlice<String>) throws -> String {
     // [Step] Take the next argument
     let word = arguments.removeFirst()
 
@@ -149,26 +388,44 @@ func parseWord(_ arguments: inout ArraySlice<String>, directoryWasGiven: Bool) t
 
     // [Case] Anything starting with `-` is an option, which isn't allowed here
     if word.hasPrefix("-") {
-        // [Case] A `-d` that isn't the first argument
-        if isDirectoryOption(word) {
-            throw UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
-        }
-
-        // [Case] Any other option, since roz has none here yet
-        throw UsageError(message: "\(word): unknown option")
+        throw unsupportedOptionError(word)
     }
 
     return word
 }
 
-/// Matches every form of the `-d`/`--dir` option: `-d`, `--dir`, `-d=<dir>` and
-/// `--dir=<dir>`. Capture 1 is the option name; capture 2 is the value after the
-/// first `=`, or `nil` in the space-separated forms.
-private var directoryOptionPattern: Regex<(Substring, Substring, Substring?)> {
-    /(-d|--dir)(?:=(.*))?/
+/// The usage error for an option where none is allowed.
+private func unsupportedOptionError(_ option: String) -> UsageError {
+    // [Case] A `-d` that isn't the first argument
+    if let name = splitFlag(option)?.name, directoryFlagNames.contains(name) {
+        return UsageError(message: "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
+    }
+
+    // [Case] Any other option, since roz has none here yet
+    return UsageError(message: "\(option): unknown option")
 }
 
-/// Whether an argument is any form of the `-d`/`--dir` option.
-private func isDirectoryOption(_ argument: String) -> Bool {
-    argument.wholeMatch(of: directoryOptionPattern) != nil
+/// The names the `-d`/`--dir` flag can be given as.
+private let directoryFlagNames = ["-d", "--dir"]
+
+/// Matches a flag, with or without an `=value`:
+/// - capture 1, the name: a short flag (`-` and one letter, as in `-d`) or a long
+///   flag (`--`, a letter, then letters, digits or dashes, as in `--dry-run`);
+/// - capture 2, the value: everything after the first `=` (which may be empty or
+///   contain more `=`s), or `nil` when there's no `=`.
+///
+/// `-`, `--`, `-dx`, `---x` and `--=x` don't match, so they're never read as flags.
+private var flagPattern: Regex<(Substring, Substring, Substring?)> {
+    /(-[A-Za-z]|--[A-Za-z][A-Za-z0-9-]*)(?:=(.*))?/
+}
+
+/// Splits a flag into its name and `=value`, or returns `nil` when the argument isn't a flag.
+private func splitFlag(_ argument: String) -> (name: String, value: String?)? {
+    // [Case] If the argument isn't shaped like a flag, there's nothing to split
+    guard let match = argument.wholeMatch(of: flagPattern) else {
+        return nil
+    }
+
+    // [Step] Return the name and, when there's an `=`, the value after it
+    return (String(match.1), match.2.map(String.init))
 }

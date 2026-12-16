@@ -13,6 +13,19 @@ do {
     exit(2)
 }
 
+// [Step] Run `help` and the version commands before entering the directory, since they accept `-d` but ignore it
+switch invocation.command {
+case .help:
+    // [Case] `help`, `-h` or `--help`: print the help text
+    exit(runHelp())
+case .version:
+    // [Case] `version` or `--version`: print the version number
+    exit(runVersion())
+default:
+    // [Case] Any other command runs in the `-d` directory, below
+    break
+}
+
 // [Case] If a `-d` directory was given but can't be entered, exit without running anything
 if !enterDirectory(invocation) {
     exit(1)
@@ -20,10 +33,25 @@ if !enterDirectory(invocation) {
 
 // [Step] Run the parsed command
 switch invocation.command {
+case .find(let tags, let order):
+    // [Case] `find`: search the whole tree for entries with every given tag
+    exit(runFind(tags: tags, order: order))
 case .list(let tags):
-    // [Case] `ls`: list the entries that have every given tag
+    // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
     exit(runList(tags: tags))
-case .other, nil:
-    // [Case] Any other words, or no command at all: just print the program name
-    print("roz")
+case .set(let tags, let files):
+    // [Case] `set`: add the given tags to the given files
+    exit(runSet(tags: tags, files: files))
+case .remove(let tags, let files):
+    // [Case] `rm`: remove the given tags from the given files
+    exit(runRemove(tags: tags, files: files))
+case .tags:
+    // [Case] `tags`: list every tag in use, with counts
+    exit(runTags())
+case .clear(let files):
+    // [Case] `clear`: remove every tag from the given files
+    exit(runClear(files: files))
+case .help, .version:
+    // [Case] Already run above, before entering the directory
+    break
 }
