@@ -1,0 +1,146 @@
+#compdef roz
+# zsh completion for roz: commands, each command's flags, file names for
+# set/rm/clear, and tag names, read from `roz tags` in the folder roz will
+# work in (the -d folder, if one is given).
+#
+# Install it by putting this file in a folder on your $fpath, before
+# `compinit` runs in your ~/.zshrc. Homebrew does this for you.
+
+# Prints the tags in use in folder $1 (or the current folder), one per line.
+# `roz tags` prints each tag, padding, then a count; the count is cut off, so
+# tags with spaces in them come through whole.
+_roz_tag_names() {
+  local -a dir_args
+
+  # [Case] With a -d folder, list that folder's tags, expanding a leading ~
+  if [[ -n $1 ]]; then
+    dir_args=(-d ${~1})
+  fi
+
+  roz $dir_args tags 2>/dev/null | sed -E 's/[[:space:]]+[0-9]+$//'
+}
+
+# Offers the tags in use in folder $1 (or the current folder).
+_roz_tags() {
+  local -a tags
+
+  # [Step] Read the tags, leaving out any that start with "-", which roz reads as an option
+  tags=(${(f)"$(_roz_tag_names $1)"})
+  tags=(${tags:#-*})
+
+  _wanted tags expl 'tag' compadd -a tags
+}
+
+# Offers the flags in the array named $1, with their descriptions.
+_roz_flags() {
+  _describe -t options 'option' $1
+}
+
+_roz() {
+  local dir=
+  local -i start=2
+
+  # [Step] The commands roz takes in the command position
+  local -a roz_commands=(
+    'ls:list entries that have every tag (the default)'
+    'find:search every folder below for entries that have every tag'
+    'tags:list every tag in use, with counts'
+    'set:add tags to files'
+    'rm:remove tags from files'
+    'clear:remove every tag from files'
+    'help:show the help'
+    'version:show the version number'
+  )
+
+  # [Step] The flags ls and find take before their tags
+  local -a list_flags=(
+    '-a:include hidden entries' '--all:include hidden entries'
+    '-p:add / after folder names' '--slash:add / after folder names'
+    '-r:reverse the order' '--reverse:reverse the order'
+    '-S:sort by size, largest first' '--size:sort by size, largest first'
+    '-t:show tags' '--tags:show tags'
+    '-T:hide tags (the default)' '--no-tags:hide tags (the default)'
+  )
+  local -a find_flags=(
+    '-b:breadth-first (the default)' '--breadth:breadth-first (the default)'
+    '-d:depth-first' '--depth:depth-first'
+    '-a:include hidden entries and folders' '--all:include hidden entries and folders'
+    '-p:add / after folder paths' '--slash:add / after folder paths'
+    '-S:sort by size, largest first' '--size:sort by size, largest first'
+    '-t:show tags' '--tags:show tags'
+    '-T:hide tags (the default)' '--no-tags:hide tags (the default)'
+  )
+
+  # [Step] Read a leading -d/--dir, remembering its folder for tag names
+  case $words[2] in
+    -d|--dir)
+      # [Case] Completing the folder itself
+      if (( CURRENT == 3 )); then
+        _directories
+        return
+      fi
+      dir=$words[3]
+      start=4
+      ;;
+    -d=*|--dir=*)
+      # [Case] The folder is joined with "=", so the command comes next
+      dir=${words[2]#*=}
+      start=3
+      ;;
+  esac
+
+  # [Case] In the command position, offer the commands, the ls flags (for the
+  # `roz [<flag> ...] [<tag> ...]` shorthand), the tags, and -d if it can still go here
+  if (( CURRENT == start )); then
+    local -a flags=($list_flags)
+    if (( start == 2 )); then
+      flags=('-d:work in another folder' '--dir:work in another folder' $flags)
+    fi
+    _describe -t commands 'command' roz_commands
+    _roz_flags flags
+    _roz_tags $dir
+    return
+  fi
+
+  local cmd=$words[start]
+  local -a before=(${words[start+1,CURRENT-1]})
+
+  case $cmd in
+    find)
+      # [Case] find: offer its flags until a tag has been given, and the tags
+      if (( ${#${before:#-*}} == 0 )); then
+        _roz_flags find_flags
+      fi
+      _roz_tags $dir
+      ;;
+    set|rm)
+      # [Case] set/rm: files until "--", then tags
+      if (( ${before[(Ie)--]} )); then
+        _roz_tags $dir
+      else
+        _files
+      fi
+      ;;
+    clear)
+      # [Case] clear: every argument is a file
+      _files
+      ;;
+    tags|help|-h|--help|version|--version)
+      # [Case] These take no arguments
+      _message 'no more arguments'
+      ;;
+    *)
+      # [Case] ls, or the shorthand: flags until a tag has been given, then tags
+      local -a args=($before)
+      if [[ $cmd != ls ]]; then
+        args=($cmd $before)
+      fi
+      if (( ${#${args:#-*}} == 0 )); then
+        _roz_flags list_flags
+      fi
+      _roz_tags $dir
+      ;;
+  esac
+}
+
+_roz "$@"
