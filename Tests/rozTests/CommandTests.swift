@@ -331,6 +331,21 @@ struct FindCommandTests {
         #expect(try sandbox.roz("find", "nothing").lines == [])
     }
 
+    @Test("Lists every entry, tagged or not, when no tags are given")
+    func noTags() throws {
+        // [Step] Expect every non-hidden entry in breadth-first order, with untagged ones shown as just their path
+        let sandbox = try makeTree()
+        #expect(try sandbox.roz("find").lines == [
+            "a  work",
+            "b.txt  work, urgent",
+            "c",
+            "a/deep",
+            "a/y.txt",
+            "c/z.txt  Work",
+            "a/deep/x.txt  work",
+        ])
+    }
+
     @Test("Searches from a -d folder, with paths relative to it")
     func directoryOption() throws {
         // [Step] Search inside `a` with -d, and expect paths relative to it

@@ -160,6 +160,16 @@ struct ArgumentParserTests {
         #expect(order == .breadthFirst)
     }
 
+    @Test("find takes no tags, with or without an order flag", arguments: [[String](), ["-b"], ["-d"]])
+    func findNoTags(flags: [String]) throws {
+        // [Step] Parse `find` with no tags, and expect an empty tag list
+        guard case .find(let tags, _) = try command(["find"] + flags) else {
+            Issue.record("expected .find")
+            return
+        }
+        #expect(tags.isEmpty)
+    }
+
     @Test("find's order flags pick the order, and the last one wins", arguments: [
         (["-b"], SearchOrder.breadthFirst),
         (["--breadth"], .breadthFirst),
@@ -192,11 +202,9 @@ struct ArgumentParserTests {
         #expect(order == .depthFirst)
     }
 
-    @Test("find reports misplaced flags, unknown options and missing tags")
+    @Test("find reports misplaced flags and unknown options")
     func findErrors() {
         // [Step] Expect each malformed find command to give its own usage error
-        #expect(usageError(["find"]) == "find: no tags given (usage: roz find [-b | -d] <tag> [<tag> ...])")
-        #expect(usageError(["find", "-b"]) == "find: no tags given (usage: roz find [-b | -d] <tag> [<tag> ...])")
         #expect(usageError(["find", "work", "-b"]) == "find: -b must come before the tags (try 'roz find -b <tag>')")
         #expect(usageError(["find", "work", "--depth"]) == "find: --depth must come before the tags (try 'roz find --depth <tag>')")
         #expect(usageError(["find", "-b=x", "work"]) == "-b: doesn't take a value")
