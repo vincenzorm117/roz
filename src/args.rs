@@ -60,6 +60,9 @@ pub enum Command {
 pub struct ListOptions {
     /// `-t`/`--tags`: show each entry's tags after its name. Off by default, or with `-T`/`--no-tags`.
     pub show_tags: bool,
+
+    /// `-a`/`--all`: include hidden entries.
+    pub all: bool,
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -152,20 +155,24 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
 
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
 fn list_flag_names() -> Vec<&'static str> {
-    [TAGS_FLAG_NAMES, NO_TAGS_FLAG_NAMES].concat()
+    [TAGS_FLAG_NAMES, NO_TAGS_FLAG_NAMES, ALL_FLAG_NAMES].concat()
 }
 
 /// The names of `ls`'s show-tags and hide-tags flags.
 const TAGS_FLAG_NAMES: &[&str] = &["-t", "--tags"];
 const NO_TAGS_FLAG_NAMES: &[&str] = &["-T", "--no-tags"];
 
+/// The names of the `-a`/`--all` flag, which includes hidden entries.
+const ALL_FLAG_NAMES: &[&str] = &["-a", "--all"];
+
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option ;`
+/// `list-option = tags-option | "-a" | "--all" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
-/// `-t`/`--tags` is given. The flags come before the tags; of `-t` and `-T`,
-/// the last one wins. To filter by a tag named `ls`, use `roz ls ls`.
+/// `-t`/`--tags` is given, and hidden entries are skipped unless `-a`/`--all`
+/// is. The flags come before the tags, in any order; of `-t` and `-T`, the
+/// last one wins. To filter by a tag named `ls`, use `roz ls ls`.
 pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] If the `ls` keyword was given, consume it
     if arguments.first().is_some_and(|first| first == "ls") {
@@ -174,9 +181,17 @@ pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
 
     // [Step] Read flags until something else comes up
     let mut options = ListOptions::default();
-    while let Some(show_tags) = parse_tags_flag(arguments)? {
-        // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide the tags, letting the last one win
-        options.show_tags = show_tags;
+    loop {
+        if let Some(show_tags) = parse_tags_flag(arguments)? {
+            // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide the tags, letting the last one win
+            options.show_tags = show_tags;
+        } else if parse_flag(arguments, ALL_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-a`/`--all`: include hidden entries
+            options.all = true;
+        } else {
+            // [Case] Anything else starts the tags
+            break;
+        }
     }
 
     // [Step] Read every remaining argument as a tag, rejecting ls's flags there

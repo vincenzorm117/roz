@@ -15,11 +15,14 @@ pub struct TaggedEntry {
 }
 
 /// Reads the working directory's entries and their tags, skipping hidden ones
-/// (dotfiles and files Finder hides). Problems are reported as
+/// (dotfiles and files Finder hides) unless `include_hidden`. Problems are reported as
 /// `roz: <command>: ...`. Returns `None` if the directory can't be read;
 /// otherwise the entries that could be read, in Finder's order, and whether
 /// any entry's tags couldn't be.
-pub fn read_tagged_entries(command: &str) -> Option<(Vec<TaggedEntry>, bool)> {
+pub fn read_tagged_entries(
+    command: &str,
+    include_hidden: bool,
+) -> Option<(Vec<TaggedEntry>, bool)> {
     // [Step] Find the working directory
     let directory = match std::env::current_dir() {
         Ok(directory) => directory,
@@ -30,8 +33,8 @@ pub fn read_tagged_entries(command: &str) -> Option<(Vec<TaggedEntry>, bool)> {
         }
     };
 
-    // [Step] List its entries, skipping hidden ones
-    let listing = match list_directory(&directory, false) {
+    // [Step] List its entries, skipping hidden ones unless asked not to
+    let listing = match list_directory(&directory, include_hidden) {
         Ok(listing) => listing,
         Err(error) => {
             // [Case] If the directory can't be read, report it and give up

@@ -135,3 +135,25 @@ fn hides_the_tags_by_default_and_with_capital_t_and_the_last_flag_wins() {
         "roz: ls: -t must come before the tags (try 'roz ls -t <tag>')\n"
     );
 }
+
+#[test]
+fn all_includes_hidden_entries() {
+    // [Step] Make a hidden and a visible file
+    let sandbox = Sandbox::new();
+    sandbox.file(".secret", &["work"]);
+    sandbox.file("visible", &["work"]);
+
+    // [Step] Expect -a and --all to list both, and a tag filter to still apply
+    for flag in ["-a", "--all"] {
+        assert_eq!(
+            sandbox.roz(&[flag]).lines(),
+            [".secret", "visible"],
+            "flag: {flag}"
+        );
+    }
+    assert_eq!(
+        sandbox.roz(&["ls", "-a", "-t", "work"]).lines(),
+        [".secret  work", "visible  work"]
+    );
+    assert!(sandbox.roz(&["-a", "nothing"]).lines().is_empty());
+}

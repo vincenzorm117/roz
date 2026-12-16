@@ -9,10 +9,10 @@ use crate::output::print_line;
 /// given, one name per line. With `options.show_tags` (`-t`/`--tags`), prints
 /// two columns instead: the entry's name, then its tags separated by commas.
 /// Tag names match without regard to case, as in Finder. Hidden entries are
-/// skipped. Entries are in Finder's order. Returns the exit code.
+/// skipped unless `options.all` (`-a`/`--all`). Entries are in Finder's order. Returns the exit code.
 pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
-    let Some((entries, failed)) = read_tagged_entries("ls") else {
+    let Some((entries, failed)) = read_tagged_entries("ls", options.all) else {
         return 1;
     };
 

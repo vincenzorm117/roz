@@ -94,6 +94,36 @@ fn ls_hides_tags_by_default_and_the_last_tags_flag_wins() {
     }
 }
 
+/// Checks that each of `cases`' flags, with and without the `ls` keyword and
+/// followed by a tag, gives the expected value of the option `field` reads.
+fn check_list_flag(cases: &[(&[&str], bool)], field: fn(&ListOptions) -> bool) {
+    for (flags, expected) in cases {
+        // [Step] Parse the flags with and without the `ls` keyword, and expect the tag and the chosen setting
+        for prefix in [&[][..], &["ls"]] {
+            let words = [prefix, flags, &["work"]].concat();
+            assert_eq!(list_tags(command(&words)), ["work"], "words: {words:?}");
+            assert_eq!(
+                field(&list_options(command(&words))),
+                *expected,
+                "words: {words:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ls_all_includes_hidden_entries_in_either_spelling() {
+    check_list_flag(
+        &[
+            (&[], false),
+            (&["-a"], true),
+            (&["--all"], true),
+            (&["-t", "-a", "-T"], true),
+        ],
+        |options| options.all,
+    );
+}
+
 #[test]
 fn ls_rejects_options_and_empty_tags() {
     // [Step] Expect an unknown option and an empty tag to be usage errors
@@ -115,6 +145,14 @@ fn ls_rejects_options_and_empty_tags() {
     assert_eq!(
         usage_error(&["-t=x"]).as_deref(),
         Some("-t: doesn't take a value")
+    );
+    assert_eq!(
+        usage_error(&["work", "--all"]).as_deref(),
+        Some("ls: --all must come before the tags (try 'roz ls --all <tag>')")
+    );
+    assert_eq!(
+        usage_error(&["-a=x"]).as_deref(),
+        Some("-a: doesn't take a value")
     );
     assert_eq!(
         usage_error(&["work", "-d", "x"]).as_deref(),
