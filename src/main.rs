@@ -1,6 +1,7 @@
 use std::process::exit;
 
 use roz::args::{Command, parse_arguments};
+use roz::directory::enter_directory;
 use roz::help::run_help;
 use roz::list::run_list;
 use roz::output::print_error;
@@ -23,14 +24,27 @@ fn main() {
         }
     };
 
+    // [Step] Run `help` and the version commands before entering the directory, since they accept `-d` but ignore it
+    match &invocation.command {
+        // [Case] `help`, `-h` or `--help`: print the help text
+        Command::Help => exit(run_help()),
+        // [Case] `version` or `--version`: print the version number
+        Command::Version => exit(run_version()),
+        // [Case] Any other command runs in the `-d` directory, below
+        _ => {}
+    }
+
+    // [Case] If a `-d` directory was given but can't be entered, exit without running anything
+    if !enter_directory(&invocation) {
+        exit(1);
+    }
+
     // [Step] Run the parsed command
     let code = match &invocation.command {
         // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
         Command::List { tags, options } => run_list(tags, options),
-        // [Case] `help`, `-h` or `--help`: print the help text
-        Command::Help => run_help(),
-        // [Case] `version` or `--version`: print the version number
-        Command::Version => run_version(),
+        // [Case] Already run above, before entering the directory
+        Command::Help | Command::Version => 0,
     };
     exit(code);
 }

@@ -69,6 +69,68 @@ fn ls_rejects_options_and_empty_tags() {
     );
     assert_eq!(usage_error(&["ls", ""]).as_deref(), Some("empty argument"));
     assert_eq!(usage_error(&["-s"]).as_deref(), Some("-s: unknown option"));
+    assert_eq!(
+        usage_error(&["work", "-d", "x"]).as_deref(),
+        Some("-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
+    );
+}
+
+// -d / --dir
+
+#[test]
+fn no_arguments_gives_no_directory() {
+    // [Step] Expect no `-d` when none was given
+    assert_eq!(parse(&[]).unwrap().directory, None);
+}
+
+#[test]
+fn directory_takes_its_value_in_every_spelling() {
+    for words in [
+        &["-d", "docs"][..],
+        &["-d=docs"],
+        &["--dir", "docs"],
+        &["--dir=docs"],
+    ] {
+        // [Step] Parse, and expect the directory to be read
+        let mut all = words.to_vec();
+        all.push("work");
+        let invocation = parse(&all).unwrap();
+        assert_eq!(
+            invocation.directory.as_deref(),
+            Some("docs"),
+            "words: {words:?}"
+        );
+
+        // [Step] Expect the rest to still be read as the command
+        assert_eq!(list_tags(invocation.command), ["work"]);
+    }
+}
+
+#[test]
+fn directory_keeps_everything_after_the_first_equals() {
+    assert_eq!(
+        parse(&["--dir=a=b"]).unwrap().directory.as_deref(),
+        Some("a=b")
+    );
+}
+
+#[test]
+fn directory_needs_a_value_that_doesnt_start_with_a_dash() {
+    // [Step] Expect a missing, empty or dash-led directory to be a usage error
+    assert_eq!(usage_error(&["-d"]).as_deref(), Some("-d: missing value"));
+    assert_eq!(usage_error(&["-d="]).as_deref(), Some("-d: missing value"));
+    assert_eq!(
+        usage_error(&["--dir", ""]).as_deref(),
+        Some("--dir: missing value")
+    );
+    assert_eq!(
+        usage_error(&["-d", "-x"]).as_deref(),
+        Some("-d: directory can't start with '-' (try 'roz -d ./-x')")
+    );
+    assert_eq!(
+        usage_error(&["--dir=-x"]).as_deref(),
+        Some("--dir: directory can't start with '-' (try 'roz --dir ./-x')")
+    );
 }
 
 // help and version
@@ -99,4 +161,12 @@ fn version_can_be_given_in_every_spelling() {
             Some(format!("{name}: takes no arguments"))
         );
     }
+}
+
+#[test]
+fn help_and_version_accept_a_directory_before_them() {
+    // [Step] Expect `-d` to be read and the command still recognized
+    let invocation = parse(&["-d", "docs", "--version"]).unwrap();
+    assert_eq!(invocation.directory.as_deref(), Some("docs"));
+    assert_eq!(invocation.command, Command::Version);
 }

@@ -30,6 +30,10 @@ impl fmt::Display for UsageError {
 /// `main.rs` and passed whole to the functions that need it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invocation {
+    /// The `-d`/`--dir` value exactly as typed, or `None` when no `-d` was
+    /// given and Roz works in the directory it was run from.
+    pub directory: Option<String>,
+
     /// The command to run. Without `ls`, this is the `roz [<tag> ...]` shorthand for `ls`.
     pub command: Command,
 }
@@ -55,16 +59,46 @@ pub enum Command {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListOptions {}
 
-/// `invocation = "roz" , [ command ] ;`
+/// `invocation = "roz" , [ dir-option ] , [ command ] ;`
 ///
 /// The entry point: parses everything after the program name.
 pub fn parse_arguments(all: &[String]) -> Result<Invocation, UsageError> {
     let mut arguments: Arguments = all;
 
-    // [Step] Read the command from the arguments
+    // [Step] Read the optional `-d`/`--dir`, which can only come first
+    let directory = parse_directory(&mut arguments)?;
+
+    // [Step] Read the optional command from what's left
     let command = parse_command(&mut arguments)?;
 
-    Ok(Invocation { command })
+    Ok(Invocation { directory, command })
+}
+
+/// The names the `-d`/`--dir` flag can be given as.
+const DIRECTORY_FLAG_NAMES: &[&str] = &["-d", "--dir"];
+
+/// `dir-option = ( "-d" | "--dir" ) , directory | "-d=" directory | "--dir=" directory ;`
+///
+/// Returns the directory, or `None` without consuming anything when the next
+/// argument isn't `-d`/`--dir`.
+pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, UsageError> {
+    // [Case] If the next argument isn't `-d`/`--dir`, leave it for the command
+    let Some(Flag {
+        name,
+        value: Some(directory),
+    }) = parse_flag(arguments, DIRECTORY_FLAG_NAMES, true)?
+    else {
+        return Ok(None);
+    };
+
+    // [Case] A directory can't start with `-`; suggest `./` to reach one whose name does
+    if directory.starts_with('-') {
+        return Err(UsageError::new(format!(
+            "{name}: directory can't start with '-' (try 'roz {name} ./{directory}')"
+        )));
+    }
+
+    Ok(Some(directory))
 }
 
 /// `command = help-command | version-command | list-command ;`
@@ -181,6 +215,16 @@ pub fn parse_word(arguments: &mut Arguments) -> Result<String, UsageError> {
 
 /// The usage error for an option where none is allowed.
 fn unsupported_option_error(option: &str) -> UsageError {
+    // [Case] A `-d` that isn't the first argument
+    if let Some((name, _)) = split_flag(option)
+        && DIRECTORY_FLAG_NAMES.contains(&name.as_str())
+    {
+        return UsageError::new(
+            "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')",
+        );
+    }
+
+    // [Case] Any other option, since roz has none here
     UsageError::new(format!("{option}: unknown option"))
 }
 
