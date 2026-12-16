@@ -13,3 +13,4 @@ name = "roz"
 path = "src/main.rs"
 
 [dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObjCRuntime"] }
