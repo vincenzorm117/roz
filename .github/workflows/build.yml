@@ -139,3 +139,34 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --generate-notes
           fi
+
+      # Point the Homebrew formula on main at this release, so `brew upgrade
+      # roz` picks it up. Pre-releases are left out. A push made with the
+      # workflow's token doesn't start another run.
+      - name: Check out main for the Homebrew formula
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo
+
+      - name: Update Homebrew formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)"
+          if [ "$prerelease" = "true" ]; then
+            echo "$GITHUB_REF_NAME is a pre-release; leaving the formula alone."
+            exit 0
+          fi
+
+          repo/.github/scripts/update-formula.sh repo/Formula/roz.rb "$GITHUB_REF_NAME" dist
+          if git -C repo diff --quiet; then
+            echo "The formula already points at $GITHUB_REF_NAME."
+            exit 0
+          fi
+
+          git -C repo diff
+          git -C repo config user.name "github-actions[bot]"
+          git -C repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C repo commit -am "Point the Homebrew formula at $GITHUB_REF_NAME"
+          git -C repo push
