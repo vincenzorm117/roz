@@ -37,5 +37,6 @@ dependencies = [
 name = "roz"
 version = "0.0.0"
 dependencies = [
+ "objc2",
  "objc2-foundation",
 ]

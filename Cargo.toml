@@ -13,4 +13,5 @@ name = "roz"
 path = "src/main.rs"
 
 [dependencies]
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObjCRuntime"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObjCRuntime", "NSArray", "NSDictionary", "NSError", "NSFileManager", "NSURL", "NSValue", "NSEnumerator"] }
