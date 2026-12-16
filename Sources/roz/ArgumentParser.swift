@@ -203,13 +203,14 @@ private let depthFlagNames = ["-d", "--depth"]
 /// `find-command = "find" , { order-option } , tag , { tag } ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// The order flags come before the tags, and the last one wins. After `find`,
+/// The search is breadth-first unless a flag says otherwise. The order flags
+/// come before the tags, and the last one wins. After `find`,
 /// `-d` means `--depth`; `--dir` is still an error. To filter by a tag named
 /// `find`, use `roz ls find`.
 func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Step] Consume the `find` keyword
     arguments.removeFirst()
-    var order = SearchOrder.depthFirst
+    var order = SearchOrder.breadthFirst
 
     // [Step] Read order flags until something else comes up, letting the last one win
     while true {

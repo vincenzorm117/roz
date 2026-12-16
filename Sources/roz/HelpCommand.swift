@@ -6,9 +6,9 @@ Usage:
   roz [-d <dir>] [ls] [<tag> ...]
       List the entries that have every tag (or all entries), with their tags.
   roz [-d <dir>] find [-b | -d] <tag> [<tag> ...]
-      Search every folder below for entries that have every tag. -d, --depth
-      (the default) lists a folder's contents right after it; -b, --breadth
-      lists shallower matches first.
+      Search every folder below for entries that have every tag. -b, --breadth
+      (the default) lists shallower matches first; -d, --depth lists a folder's
+      contents right after it.
   roz [-d <dir>] tags
       List every tag in use, with how many entries have it.
   roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
