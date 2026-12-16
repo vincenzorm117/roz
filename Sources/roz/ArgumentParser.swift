@@ -31,6 +31,9 @@ enum Command {
 
     /// `set <tag> [<tag> ...] -- <file> [<file> ...]`: add the tags to the files.
     case set(tags: [String], files: [String])
+
+    /// `tags`: list every tag in use, with counts.
+    case tags
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -115,11 +118,16 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = set-command | list-command ;`
+/// `command = set-command | tags-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] `set` starts a set command
     if arguments.first == "set" {
         return try parseSet(&arguments)
+    }
+
+    // [Case] `tags` starts a tags command
+    if arguments.first == "tags" {
+        return try parseTagsCommand(&arguments)
     }
 
     // [Case] Anything else is `ls`, which can be written without the keyword
@@ -159,6 +167,25 @@ func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
     }
 
     return .set(tags: tags, files: files)
+}
+
+/// `tags-command = "tags" ;`
+///
+/// `tags` takes no arguments. To filter by a tag named `tags`, use `roz ls tags`.
+func parseTagsCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `tags` keyword
+    arguments.removeFirst()
+
+    // [Case] If anything follows, report the first extra argument
+    if let extra = arguments.first {
+        // [Case] An option gets the same error it would anywhere else
+        if extra.hasPrefix("-") {
+            throw unsupportedOptionError(extra)
+        }
+        throw UsageError(message: "tags: takes no arguments (to list entries tagged 'tags', use 'roz ls tags')")
+    }
+
+    return .tags
 }
 
 /// `{ file }`: reads every remaining argument as a file path.
