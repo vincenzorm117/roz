@@ -44,6 +44,9 @@ pub enum Command {
         options: ListOptions,
     },
 
+    /// `help`, `-h` or `--help`: show the help text.
+    Help,
+
     /// `version` or `--version`: show the version number.
     Version,
 }
@@ -64,8 +67,17 @@ pub fn parse_arguments(all: &[String]) -> Result<Invocation, UsageError> {
     Ok(Invocation { command })
 }
 
-/// `command = version-command | list-command ;`
+/// `command = help-command | version-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Case] `help`, `-h` or `--help` asks for the help text
+    if arguments
+        .first()
+        .is_some_and(|first| HELP_NAMES.contains(&first.as_str()))
+    {
+        parse_alone(arguments)?;
+        return Ok(Command::Help);
+    }
+
     // [Case] `version` or `--version` asks for the version number
     if arguments
         .first()
@@ -79,13 +91,16 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     parse_list(arguments)
 }
 
+/// The names `help-command` can be given as.
+const HELP_NAMES: &[&str] = &["help", "-h", "--help"];
+
 /// The names `version-command` can be given as.
 const VERSION_NAMES: &[&str] = &["version", "--version"];
 
-/// `version-command = "version" | "--version" ;`
+/// `help-command = "help" | "-h" | "--help" ;` and `version-command = "version" | "--version" ;`
 ///
 /// Consumes the keyword, which must be the last argument. To filter by a tag
-/// named `version`, use `roz ls version`.
+/// named `help` or `version`, use `roz ls help` or `roz ls version`.
 pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
     // [Step] Consume the keyword
     let keyword = pop_first(arguments).unwrap_or_default();

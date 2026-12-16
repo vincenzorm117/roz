@@ -6,6 +6,7 @@
 pub mod args;
 pub mod entries;
 pub mod foundation;
+pub mod help;
 pub mod list;
 pub mod output;
 pub mod version;

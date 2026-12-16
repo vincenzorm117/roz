@@ -1,6 +1,7 @@
 use std::process::exit;
 
 use roz::args::{Command, parse_arguments};
+use roz::help::run_help;
 use roz::list::run_list;
 use roz::output::print_error;
 use roz::version::run_version;
@@ -26,6 +27,8 @@ fn main() {
     let code = match &invocation.command {
         // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
         Command::List { tags, options } => run_list(tags, options),
+        // [Case] `help`, `-h` or `--help`: print the help text
+        Command::Help => run_help(),
         // [Case] `version` or `--version`: print the version number
         Command::Version => run_version(),
     };

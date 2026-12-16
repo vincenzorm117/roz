@@ -74,6 +74,20 @@ fn ls_rejects_options_and_empty_tags() {
 // help and version
 
 #[test]
+fn help_can_be_given_in_every_spelling() {
+    for name in ["help", "-h", "--help"] {
+        // [Step] Parse the name alone, and expect help
+        assert_eq!(command(&[name]), Command::Help);
+
+        // [Step] Expect anything after it to be a usage error
+        assert_eq!(
+            usage_error(&[name, "x"]),
+            Some(format!("{name}: takes no arguments"))
+        );
+    }
+}
+
+#[test]
 fn version_can_be_given_in_every_spelling() {
     for name in ["version", "--version"] {
         // [Step] Parse the name alone, and expect version
