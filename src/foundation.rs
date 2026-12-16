@@ -3,14 +3,16 @@
 //! is the only module that talks to Objective-C.
 
 use std::cmp::Ordering;
-use std::path::Path;
+use std::ffi::CStr;
+use std::path::{Path, PathBuf};
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2_foundation::{
     NSArray, NSComparisonResult, NSDictionary, NSDirectoryEnumerationOptions, NSError,
-    NSFileManager, NSNumber, NSString, NSURL, NSURLFileSizeKey, NSURLIsDirectoryKey,
-    NSURLIsPackageKey, NSURLIsSymbolicLinkKey, NSURLResourceKey, NSURLTagNamesKey,
+    NSFileManager, NSNumber, NSPOSIXErrorDomain, NSString, NSURL, NSURLFileSizeKey,
+    NSURLIsDirectoryKey, NSURLIsPackageKey, NSURLIsSymbolicLinkKey, NSURLResourceKey,
+    NSURLTagNamesKey, NSUnderlyingErrorKey,
 };
 
 /// An error Foundation reported, kept as the text Roz prints for it.
@@ -19,6 +21,9 @@ pub struct FoundationError {
     /// Foundation's full description of the error, such as
     /// `The file “x” couldn’t be opened because there is no such file.`
     pub description: String,
+
+    /// The code of the POSIX error underneath, such as `EACCES`, when there is one.
+    pub posix_code: Option<i32>,
 }
 
 impl FoundationError {
@@ -26,8 +31,61 @@ impl FoundationError {
     fn from_ns(error: &NSError) -> Self {
         FoundationError {
             description: error.localizedDescription().to_string(),
+            posix_code: underlying_posix_code(error),
         }
     }
+
+    /// The system's short reason for the error, such as `Permission denied`,
+    /// when it wraps a POSIX error; otherwise its full description.
+    pub fn system_reason(&self) -> String {
+        match self.posix_code {
+            // [Case] If a POSIX error is underneath, use the system's message for its code
+            Some(code) => strerror(code),
+            // [Case] Otherwise, fall back to the full description
+            None => self.description.clone(),
+        }
+    }
+}
+
+/// The code of the POSIX error under `error`, if its underlying error is one.
+fn underlying_posix_code(error: &NSError) -> Option<i32> {
+    // SAFETY: these statics are constant NSStrings that Foundation defines and never frees.
+    let (underlying_key, posix_domain) = unsafe { (NSUnderlyingErrorKey, NSPOSIXErrorDomain) };
+
+    // [Step] Find the underlying error, if there's one
+    let underlying = error
+        .userInfo()
+        .objectForKey(underlying_key)?
+        .downcast::<NSError>()
+        .ok()?;
+
+    // [Case] If it's a POSIX error, its code is the errno value
+    if underlying.domain().to_string() == posix_domain.to_string() {
+        return i32::try_from(underlying.code()).ok();
+    }
+
+    // [Case] Otherwise, there's no POSIX code
+    None
+}
+
+/// The system's message for the errno value `code`, such as `No such file or directory`.
+pub fn strerror(code: i32) -> String {
+    // SAFETY: strerror returns a pointer to a NUL-terminated message that stays valid until the next call, and it's copied at once.
+    unsafe { CStr::from_ptr(libc::strerror(code)) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Expands a leading `~` or `~user` in `path` to that home folder, as the shell
+/// does; the shell doesn't do it in a form like `--dir=~/x`.
+pub fn expand_tilde(path: &str) -> PathBuf {
+    autoreleasepool(|_| {
+        PathBuf::from(
+            NSString::from_str(path)
+                .stringByExpandingTildeInPath()
+                .to_string(),
+        )
+    })
 }
 
 /// An entry of a directory, with the details Roz reads for every entry.
@@ -351,6 +409,23 @@ mod tests {
     fn tag_names_reports_a_missing_file() {
         // [Step] Expect an error for a file that doesn't exist
         assert!(tag_names(Path::new("/no/such/file")).is_err());
+    }
+
+    #[test]
+    fn expand_tilde_expands_only_a_leading_tilde() {
+        // [Step] Expect `~` to become the home folder, and paths without a leading `~` to stay as they are
+        let home = std::env::var("HOME").unwrap();
+        assert_eq!(expand_tilde("~"), PathBuf::from(&home));
+        assert_eq!(expand_tilde("~/x"), PathBuf::from(format!("{home}/x")));
+        assert_eq!(expand_tilde("a/~"), PathBuf::from("a/~"));
+    }
+
+    #[test]
+    fn system_reason_uses_the_posix_message() {
+        // [Step] Fail to list a folder that doesn't exist, and expect the short POSIX reason
+        let error = list_directory(Path::new("/no/such/folder"), false).unwrap_err();
+        assert_eq!(error.posix_code, Some(libc::ENOENT));
+        assert_eq!(error.system_reason(), "No such file or directory");
     }
 
     #[test]
