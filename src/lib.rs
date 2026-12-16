@@ -10,4 +10,5 @@ pub mod foundation;
 pub mod help;
 pub mod list;
 pub mod output;
+pub mod tags;
 pub mod version;

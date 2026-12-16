@@ -318,3 +318,25 @@ fn ls_size_must_come_before_the_tags() {
         Some("ls: -S must come before the tags (try 'roz ls -S <tag>')")
     );
 }
+
+// tags
+
+#[test]
+fn tags_takes_no_arguments() {
+    // [Step] Expect `tags` alone to parse
+    assert_eq!(command(&["tags"]), Command::Tags);
+
+    // [Step] Expect an extra word or option to be a usage error
+    assert_eq!(
+        usage_error(&["tags", "work"]).as_deref(),
+        Some("tags: takes no arguments (to list entries tagged 'tags', use 'roz ls tags')")
+    );
+    assert_eq!(
+        usage_error(&["tags", "-x"]).as_deref(),
+        Some("-x: unknown option")
+    );
+    assert_eq!(
+        usage_error(&["tags", "-d", "x"]).as_deref(),
+        Some("-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
+    );
+}

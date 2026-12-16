@@ -48,6 +48,9 @@ pub enum Command {
         options: ListOptions,
     },
 
+    /// `tags`: list every tag in use, with counts.
+    Tags,
+
     /// `help`, `-h` or `--help`: show the help text.
     Help,
 
@@ -116,7 +119,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | list-command ;`
+/// `command = help-command | version-command | tags-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -134,6 +137,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     {
         parse_alone(arguments)?;
         return Ok(Command::Version);
+    }
+
+    // [Case] `tags` starts a tags command
+    if arguments.first().is_some_and(|first| first == "tags") {
+        return parse_tags_command(arguments);
     }
 
     // [Case] Anything else is `ls`, which can be written without the keyword
@@ -160,6 +168,27 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
     }
 
     Ok(())
+}
+
+/// `tags-command = "tags" ;`
+///
+/// `tags` takes no arguments. To filter by a tag named `tags`, use `roz ls tags`.
+pub fn parse_tags_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Step] Consume the `tags` keyword
+    *arguments = &arguments[1..];
+
+    // [Case] If anything follows, report the first extra argument
+    if let Some(extra) = arguments.first() {
+        // [Case] An option gets the same error it would anywhere else
+        if extra.starts_with('-') {
+            return Err(unsupported_option_error(extra));
+        }
+        return Err(UsageError::new(
+            "tags: takes no arguments (to list entries tagged 'tags', use 'roz ls tags')",
+        ));
+    }
+
+    Ok(Command::Tags)
 }
 
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.

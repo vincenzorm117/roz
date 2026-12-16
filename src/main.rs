@@ -5,6 +5,7 @@ use roz::directory::enter_directory;
 use roz::help::run_help;
 use roz::list::run_list;
 use roz::output::print_error;
+use roz::tags::run_tags;
 use roz::version::run_version;
 
 fn main() {
@@ -43,6 +44,8 @@ fn main() {
     let code = match &invocation.command {
         // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
         Command::List { tags, options } => run_list(tags, options),
+        // [Case] `tags`: list every tag in use, with counts
+        Command::Tags => run_tags(),
         // [Case] Already run above, before entering the directory
         Command::Help | Command::Version => 0,
     };
