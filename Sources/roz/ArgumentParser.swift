@@ -28,6 +28,9 @@ struct Invocation {
 enum Command {
     /// `ls [<tag> ...]`, or the `roz [<tag> ...]` shorthand: list the entries that have every tag.
     case list(tags: [String])
+
+    /// `set <tag> [<tag> ...] -- <file> [<file> ...]`: add the tags to the files.
+    case set(tags: [String], files: [String])
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -112,10 +115,68 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = list-command ;`
+/// `command = set-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
-    // [Step] `ls` is the only command, and it can be written without the keyword
+    // [Case] `set` starts a set command
+    if arguments.first == "set" {
+        return try parseSet(&arguments)
+    }
+
+    // [Case] Anything else is `ls`, which can be written without the keyword
     return try parseList(&arguments)
+}
+
+/// `set-command = "set" , tag , { tag } , "--" , file , { file } ;`
+///
+/// Tags come before `--` and files after it. To filter by a tag named `set`,
+/// use `roz ls set`.
+func parseSet(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `set` keyword
+    arguments.removeFirst()
+
+    // [Step] Read tags up to the `--` separator
+    var tags: [String] = []
+    while let next = arguments.first, next != "--" {
+        tags.append(try parseWord(&arguments))
+    }
+
+    // [Case] At least one tag is required
+    if tags.isEmpty {
+        throw UsageError(message: "set: no tags given (usage: roz set <tag> [<tag> ...] -- <file> [<file> ...])")
+    }
+
+    // [Case] The `--` separator is required, so a file is never mistaken for a tag
+    guard arguments.popFirst() == "--" else {
+        throw UsageError(message: "set: missing '--' between tags and files (try 'roz set \(tags[0]) -- <file>')")
+    }
+
+    // [Step] Read every remaining argument as a file
+    let files = try parseFiles(&arguments)
+
+    // [Case] At least one file is required
+    if files.isEmpty {
+        throw UsageError(message: "set: no files given (usage: roz set <tag> [<tag> ...] -- <file> [<file> ...])")
+    }
+
+    return .set(tags: tags, files: files)
+}
+
+/// `{ file }`: reads every remaining argument as a file path.
+///
+/// `file = ? any non-empty argument ? ;`. Unlike a word, a file can start with
+/// `-`, since it always comes after `--`.
+func parseFiles(_ arguments: inout ArraySlice<String>) throws -> [String] {
+    // [Step] Read paths until the arguments run out
+    var files: [String] = []
+    while let file = arguments.popFirst() {
+        // [Case] An empty argument isn't a path
+        if file.isEmpty {
+            throw UsageError(message: "empty argument")
+        }
+        files.append(file)
+    }
+
+    return files
 }
 
 /// `list-command = [ "ls" ] , { tag } ;`
