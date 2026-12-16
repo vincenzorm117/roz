@@ -26,7 +26,12 @@ private struct FoundEntry {
 }
 
 /// The resource values read for every entry, prefetched so each folder costs one listing.
-private let walkKeys: [URLResourceKey] = [.tagNamesKey, .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+private let walkKeys: [URLResourceKey] = [
+    .tagNamesKey, // Finder tag names, so a match can be decided and printed
+    .isDirectoryKey, // Whether the entry is a directory, including packages and symlinked folders
+    .isSymbolicLinkKey, // Whether the entry is a symlink, so a linked folder isn't entered
+    .isPackageKey, // Whether the entry is a package, such as an `.app`, so it isn't entered
+]
 
 /// `roz find [-b | -d] [<tag> ...]`: prints every entry at any depth below
 /// the current directory that has every given tag (or every entry, if no tags
