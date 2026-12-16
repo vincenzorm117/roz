@@ -63,6 +63,9 @@ struct ListOptions: Equatable {
 
     /// `-p`/`--slash`: add `/` after each folder's name.
     var slash = false
+
+    /// `-r`/`--reverse`: list in reverse order.
+    var reverse = false
 }
 
 /// How `roz find` searches and prints, as set by its flags.
@@ -239,8 +242,11 @@ private let allFlagNames = ["-a", "--all"]
 /// The names of the `-p`/`--slash` flag, which adds `/` after folder names.
 private let slashFlagNames = ["-p", "--slash"]
 
+/// The names of `ls`'s `-r`/`--reverse` flag, which reverses the order.
+private let reverseFlagNames = ["-r", "--reverse"]
+
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
-private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
+private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames + reverseFlagNames
 
 /// Every flag `find` takes, so one after a tag can be reported as out of place.
 private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
@@ -416,12 +422,13 @@ func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
 }
 
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" ;`
+/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" | "-r" | "--reverse" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
 /// `-t`/`--tags` is given, hidden entries are skipped unless `-a`/`--all` is,
-/// and folders get a `/` after their name with `-p`/`--slash`. The flags come before the tags, in any order; of `-t` and `-T`, the last
+/// folders get a `/` after their name with `-p`/`--slash`, and `-r`/`--reverse`
+/// reverses the order. The flags come before the tags, in any order; of `-t` and `-T`, the last
 /// one wins. To filter by a tag named `ls`, use `roz ls ls`.
 func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] If the `ls` keyword was given, consume it
@@ -441,6 +448,9 @@ func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
         } else if try parseFlag(&arguments, names: slashFlagNames, takesValue: false) != nil {
             // [Case] `-p`/`--slash`: add `/` after folder names
             options.slash = true
+        } else if try parseFlag(&arguments, names: reverseFlagNames, takesValue: false) != nil {
+            // [Case] `-r`/`--reverse`: reverse the order
+            options.reverse = true
         } else {
             // [Case] Anything else starts the tags
             break
