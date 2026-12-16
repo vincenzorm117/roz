@@ -23,6 +23,10 @@ private struct FoundEntry {
     /// Whether to look inside the entry: true for a real folder, false for a
     /// file, a package (such as an `.app`) or a symlink.
     let descends: Bool
+
+    /// Whether the entry is a folder, for `-p`: true for a real folder or a
+    /// package, false for a file or a symlink (even to a folder), as with `ls -p`.
+    let isFolder: Bool
 }
 
 /// The resource values read for every entry, prefetched so each folder costs one listing.
@@ -132,17 +136,20 @@ private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>, options: Fin
     }
 }
 
-/// Prints a match as its path, or with `options.showTags`, as its path, two
-/// spaces, and its tags. Matches are printed as they're found, so the tags aren't lined up
+/// Prints a match as its path (with `/` after a folder's, with `options.slash`),
+/// or with `options.showTags`, as its path, two spaces, and its tags. Matches are printed as they're found, so the tags aren't lined up
 /// in a column. If standard output has been closed, as when `head` has read all
 /// it wants, exits quietly with 0.
 private func printMatch(_ entry: FoundEntry, options: FindOptions) {
+    // [Step] Add `/` after a folder's path with `-p`/`--slash`
+    let path = options.slash && entry.isFolder ? entry.path + "/" : entry.path
+
     // [Case] If tags are hidden or the entry has none, print just its path, with no trailing spaces
     if !options.showTags || entry.tags.isEmpty {
-        print(entry.path)
+        print(path)
     } else {
         // [Case] Otherwise, print its path and its tags
-        print(entry.path + "  " + entry.tags.joined(separator: ", "))
+        print(path + "  " + entry.tags.joined(separator: ", "))
     }
 
     // [Case] If writing failed because the reader went away, stop the search without an error
@@ -176,8 +183,9 @@ private func readChildren(of url: URL, path: String?, includeHidden: Bool, exitC
         let childPath = path.map { "\($0)/\(child.lastPathComponent)" } ?? child.lastPathComponent
         do {
             let values = try child.resourceValues(forKeys: Set(walkKeys))
-            let isFolder = values.isDirectory == true && values.isSymbolicLink != true && values.isPackage != true
-            children.append(FoundEntry(url: child, path: childPath, tags: values.tagNames ?? [], descends: isFolder))
+            let isFolder = values.isDirectory == true && values.isSymbolicLink != true
+            let descends = isFolder && values.isPackage != true
+            children.append(FoundEntry(url: child, path: childPath, tags: values.tagNames ?? [], descends: descends, isFolder: isFolder))
         } catch {
             // [Case] If the entry can't be read, report it, remember the failure, and leave it out
             printError("find: \(childPath): \(systemReason(error))")

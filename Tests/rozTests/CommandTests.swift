@@ -87,6 +87,24 @@ struct ListCommandTests {
         #expect(try sandbox.roz("-a", "nothing").lines == [])
     }
 
+    @Test("-p adds / after folders, packages included, but not files or symlinks")
+    func slash() throws {
+        // [Step] Make a file, a folder, a package and a symlink to the folder
+        let sandbox = try Sandbox()
+        try sandbox.file("a.txt", tags: ["work"])
+        try sandbox.folder("Docs", tags: ["work", "old"])
+        try sandbox.folder("Thing.app")
+        try FileManager.default.createSymbolicLink(at: sandbox.at("link"), withDestinationURL: sandbox.at("Docs"))
+
+        // [Step] Expect -p and --slash to mark the folder and package only
+        for flag in ["-p", "--slash"] {
+            #expect(try sandbox.roz(flag).lines == ["a.txt", "Docs/", "link", "Thing.app/"], "flag: \(flag)")
+        }
+
+        // [Step] Expect the tags column to line up with the slash counted in the name (the link has its target's tags)
+        #expect(try sandbox.roz("-p", "-t", "work").lines == ["a.txt  work", "Docs/  work, old", "link   work, old"])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output
@@ -430,6 +448,26 @@ struct FindCommandTests {
 
         // [Step] Expect -a with depth-first to list the hidden folder and its contents first
         #expect(try sandbox.roz("find", "-a", "-d").lines.prefix(2) == [".hidden", ".hidden/h.txt"])
+    }
+
+    @Test("-p adds / after folders, at every depth, but not files")
+    func slash() throws {
+        // [Step] Search the tree with each spelling of -p, and expect slashes on the folders only
+        let sandbox = try makeTree()
+        for flag in ["-p", "--slash"] {
+            #expect(try runRoz(["find", flag], in: sandbox.url).lines == [
+                "a/",
+                "b.txt",
+                "c/",
+                "a/deep/",
+                "a/y.txt",
+                "c/z.txt",
+                "a/deep/x.txt",
+            ], "flag: \(flag)")
+        }
+
+        // [Step] Expect the slash to come before the tags
+        #expect(try sandbox.roz("find", "-p", "-t", "work").lines.first == "a/  work")
     }
 
     @Test("Doesn't follow symlinked folders or enter packages")

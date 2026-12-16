@@ -67,8 +67,8 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [-a] [-t | -T] [<tag> ...]
-roz [-d <dir>] find [-b | -d] [-a] [-t | -T] [<tag> ...]
+roz [-d <dir>] [ls] [-a] [-p] [-t | -T] [<tag> ...]
+roz [-d <dir>] find [-b | -d] [-a] [-p] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
 roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
@@ -137,6 +137,16 @@ Projects
 report.pdf
 ```
 
+Add `-p` (or `--slash`) to put a `/` after folder names, as `ls -p` does. Packages such as `.app` bundles count as folders; symlinks don't.
+
+```
+$ roz -p -t
+budget.xlsx  Work, Urgent
+notes.txt    Personal
+Projects/    Work
+report.pdf   Work, Urgent
+```
+
 To filter by a tag with the same name as a command, such as `set` or `find`, write `ls` out: `roz ls set`.
 
 ### `find`: search every folder below
@@ -189,7 +199,20 @@ Projects/roz/spec.md
 Projects/site/index.html
 ```
 
-Hidden entries are skipped, and hidden folders aren't searched, unless you add `-a` (or `--all`), as with `ls`.
+Hidden entries are skipped, and hidden folders aren't searched, unless you add `-a` (or `--all`), as with `ls`. `-p` (or `--slash`) puts a `/` after folder paths, also as with `ls`:
+
+```
+$ roz find -p
+budget.xlsx
+notes.txt
+Projects/
+report.pdf
+Projects/roz/
+Projects/site/
+Projects/roz/old-draft.md
+Projects/roz/spec.md
+Projects/site/index.html
+```
 
 `find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
 
