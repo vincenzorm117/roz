@@ -1,6 +1,6 @@
 //! Tests for the argument parser, which needs no files.
 
-use roz::args::{Command, Invocation, UsageError, parse_arguments};
+use roz::args::{Command, Invocation, ListOptions, UsageError, parse_arguments};
 
 /// Parses `words` as the arguments after `roz`.
 fn parse(words: &[&str]) -> Result<Invocation, UsageError> {
@@ -16,6 +16,16 @@ fn command(words: &[&str]) -> Command {
 /// The message of the usage error that parsing `words` gives, or `None` if it parses.
 fn usage_error(words: &[&str]) -> Option<String> {
     parse(words).err().map(|error| error.message)
+}
+
+/// The options of an `ls` command, failing the test for any other command.
+fn list_options(command: Command) -> ListOptions {
+    match command {
+        // [Case] An `ls` command: hand back its options
+        Command::List { options, .. } => options,
+        // [Case] Anything else fails the test
+        other => panic!("expected ls, got {other:?}"),
+    }
 }
 
 /// The tags of an `ls` command, failing the test for any other command.
@@ -60,6 +70,31 @@ fn ls_lets_a_command_keyword_be_a_tag() {
 }
 
 #[test]
+fn ls_hides_tags_by_default_and_the_last_tags_flag_wins() {
+    let cases: [(&[&str], bool); 7] = [
+        (&[], false),
+        (&["-t"], true),
+        (&["--tags"], true),
+        (&["-T"], false),
+        (&["--no-tags"], false),
+        (&["-t", "-T"], false),
+        (&["-T", "--tags"], true),
+    ];
+    for (flags, expected) in cases {
+        // [Step] Parse the flags with and without the `ls` keyword, and expect the tag and the chosen setting
+        for prefix in [&[][..], &["ls"]] {
+            let words = [prefix, flags, &["work"]].concat();
+            assert_eq!(list_tags(command(&words)), ["work"], "words: {words:?}");
+            assert_eq!(
+                list_options(command(&words)).show_tags,
+                expected,
+                "words: {words:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn ls_rejects_options_and_empty_tags() {
     // [Step] Expect an unknown option and an empty tag to be usage errors
     assert_eq!(usage_error(&["-x"]).as_deref(), Some("-x: unknown option"));
@@ -69,6 +104,18 @@ fn ls_rejects_options_and_empty_tags() {
     );
     assert_eq!(usage_error(&["ls", ""]).as_deref(), Some("empty argument"));
     assert_eq!(usage_error(&["-s"]).as_deref(), Some("-s: unknown option"));
+    assert_eq!(
+        usage_error(&["work", "-t"]).as_deref(),
+        Some("ls: -t must come before the tags (try 'roz ls -t <tag>')")
+    );
+    assert_eq!(
+        usage_error(&["ls", "work", "--no-tags"]).as_deref(),
+        Some("ls: --no-tags must come before the tags (try 'roz ls --no-tags <tag>')")
+    );
+    assert_eq!(
+        usage_error(&["-t=x"]).as_deref(),
+        Some("-t: doesn't take a value")
+    );
     assert_eq!(
         usage_error(&["work", "-d", "x"]).as_deref(),
         Some("-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")

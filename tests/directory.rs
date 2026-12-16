@@ -13,6 +13,10 @@ fn directory_lists_another_folder_and_a_bad_one_is_an_error() {
     // [Step] Expect `-d docs` to list inside it
     assert_eq!(sandbox.roz(&["-d", "docs"]).lines(), ["plan.md"]);
     assert_eq!(sandbox.roz(&["--dir=docs", "work"]).lines(), ["plan.md"]);
+    assert_eq!(
+        sandbox.roz(&["--dir=docs", "-t", "work"]).lines(),
+        ["plan.md  work"]
+    );
 
     // [Step] Expect a missing folder and a file to be reported, with exit code 1
     let missing = sandbox.roz(&["-d", "nope"]);

@@ -46,4 +46,11 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-foundation",
+ "unicode-segmentation",
 ]
+
+[[package]]
+name = "unicode-segmentation"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"

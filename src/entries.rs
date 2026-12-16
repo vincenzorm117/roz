@@ -2,8 +2,10 @@
 
 use std::collections::HashSet;
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::foundation::{finder_order, list_directory};
-use crate::output::print_error;
+use crate::output::{print_error, print_line};
 
 /// An entry of the working directory: its name and its Finder tag names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,4 +76,32 @@ pub fn lowercased(tags: &[String]) -> HashSet<String> {
 /// case. An empty `wanted` matches any tags.
 pub fn has_every_tag(tags: &[String], wanted: &HashSet<String>) -> bool {
     wanted.is_subset(&lowercased(tags))
+}
+
+/// Prints rows in two columns: the first padded to the widest first column, two
+/// spaces, then the second. A row with an empty second column prints just the first.
+pub fn print_columns(rows: &[(String, String)]) {
+    // [Step] Make the first column as wide as its widest value, counting characters as they're seen, so the second lines up
+    let width = rows
+        .iter()
+        .map(|(first, _)| text_width(first))
+        .max()
+        .unwrap_or(0);
+
+    // [Step] Print each row
+    for (first, second) in rows {
+        if second.is_empty() {
+            // [Case] If the second column is empty, print just the first, with no trailing spaces
+            print_line(first);
+        } else {
+            // [Case] Otherwise, pad the first column to the width and print the second after it
+            let padding = " ".repeat(width - text_width(first));
+            print_line(&format!("{first}{padding}  {second}"));
+        }
+    }
+}
+
+/// The number of characters in `text` as a reader sees them (grapheme clusters), so `é` written as `e` and an accent counts once.
+fn text_width(text: &str) -> usize {
+    text.graphemes(true).count()
 }

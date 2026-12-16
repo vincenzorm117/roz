@@ -1,14 +1,16 @@
 //! `roz ls`: list the working directory's entries.
 
 use crate::args::ListOptions;
-use crate::entries::{has_every_tag, lowercased, read_tagged_entries};
+use crate::entries::{has_every_tag, lowercased, print_columns, read_tagged_entries};
 use crate::output::print_line;
 
-/// `roz ls [<tag> ...]`: prints the entries of the current directory that have
-/// every given Finder tag, or every entry when no tags are given, one name per
-/// line. Tag names match without regard to case, as in Finder. Hidden entries
-/// are skipped. Entries are in Finder's order. Returns the exit code.
-pub fn run_list(tags: &[String], _options: &ListOptions) -> i32 {
+/// `roz ls [<option> ...] [<tag> ...]`: prints the entries of the current
+/// directory that have every given Finder tag, or every entry when no tags are
+/// given, one name per line. With `options.show_tags` (`-t`/`--tags`), prints
+/// two columns instead: the entry's name, then its tags separated by commas.
+/// Tag names match without regard to case, as in Finder. Hidden entries are
+/// skipped. Entries are in Finder's order. Returns the exit code.
+pub fn run_list(tags: &[String], options: &ListOptions) -> i32 {
     // [Case] If the directory can't be read, exit with an error (the problem was already reported)
     let Some((entries, failed)) = read_tagged_entries("ls") else {
         return 1;
@@ -18,13 +20,23 @@ pub fn run_list(tags: &[String], _options: &ListOptions) -> i32 {
     let wanted = lowercased(tags);
 
     // [Step] Keep the entries that have every wanted tag (with no wanted tags, every entry is kept)
-    let matches = entries
+    let matches: Vec<_> = entries
         .iter()
-        .filter(|entry| has_every_tag(&entry.tags, &wanted));
+        .filter(|entry| has_every_tag(&entry.tags, &wanted))
+        .collect();
 
-    // [Step] Print each match's name
-    for entry in matches {
-        print_line(&entry.name);
+    if options.show_tags {
+        // [Case] With `-t`/`--tags`, print each match's name, then its tags
+        let rows: Vec<(String, String)> = matches
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.tags.join(", ")))
+            .collect();
+        print_columns(&rows);
+    } else {
+        // [Case] Otherwise, print just each match's name
+        for entry in matches {
+            print_line(&entry.name);
+        }
     }
 
     // [Step] Exit with 1 if any entry couldn't be read, otherwise 0

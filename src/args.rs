@@ -57,7 +57,10 @@ pub enum Command {
 
 /// How `roz ls` lists entries, as set by its flags.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ListOptions {}
+pub struct ListOptions {
+    /// `-t`/`--tags`: show each entry's tags after its name. Off by default, or with `-T`/`--no-tags`.
+    pub show_tags: bool,
+}
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
 ///
@@ -148,25 +151,57 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
 }
 
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
-const LIST_FLAG_NAMES: &[&str] = &[];
+fn list_flag_names() -> Vec<&'static str> {
+    [TAGS_FLAG_NAMES, NO_TAGS_FLAG_NAMES].concat()
+}
 
-/// `list-command = [ "ls" ] , { tag } ;`
+/// The names of `ls`'s show-tags and hide-tags flags.
+const TAGS_FLAG_NAMES: &[&str] = &["-t", "--tags"];
+const NO_TAGS_FLAG_NAMES: &[&str] = &["-T", "--no-tags"];
+
+/// `list-command = [ "ls" ] , { list-option } , { tag } ;`
+/// `list-option = tags-option ;`
 ///
-/// The `ls` keyword is optional: `roz [<tag> ...]` is shorthand for
-/// `roz ls [<tag> ...]`. To filter by a tag named `ls`, use `roz ls ls`.
+/// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
+/// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
+/// `-t`/`--tags` is given. The flags come before the tags; of `-t` and `-T`,
+/// the last one wins. To filter by a tag named `ls`, use `roz ls ls`.
 pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] If the `ls` keyword was given, consume it
     if arguments.first().is_some_and(|first| first == "ls") {
         *arguments = &arguments[1..];
     }
 
-    // [Step] Read every remaining argument as a tag, rejecting ls's flags there
-    let tags = parse_tags(arguments, "ls", LIST_FLAG_NAMES)?;
+    // [Step] Read flags until something else comes up
+    let mut options = ListOptions::default();
+    while let Some(show_tags) = parse_tags_flag(arguments)? {
+        // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide the tags, letting the last one win
+        options.show_tags = show_tags;
+    }
 
-    Ok(Command::List {
-        tags,
-        options: ListOptions::default(),
-    })
+    // [Step] Read every remaining argument as a tag, rejecting ls's flags there
+    let tags = parse_tags(arguments, "ls", &list_flag_names())?;
+
+    Ok(Command::List { tags, options })
+}
+
+/// `tags-option = "-t" | "--tags" | "-T" | "--no-tags" ;`
+///
+/// Returns `true` for `-t`/`--tags`, `false` for `-T`/`--no-tags`, or `None`
+/// without consuming anything when the next argument is neither.
+pub fn parse_tags_flag(arguments: &mut Arguments) -> Result<Option<bool>, UsageError> {
+    // [Case] `-t`/`--tags`: show the tags
+    if parse_flag(arguments, TAGS_FLAG_NAMES, false)?.is_some() {
+        return Ok(Some(true));
+    }
+
+    // [Case] `-T`/`--no-tags`: hide the tags
+    if parse_flag(arguments, NO_TAGS_FLAG_NAMES, false)?.is_some() {
+        return Ok(Some(false));
+    }
+
+    // [Case] Neither: leave the argument for the caller
+    Ok(None)
 }
 
 /// `{ tag }`: reads every remaining argument as a tag. One of `flag_names`

@@ -58,3 +58,80 @@ fn usage_error_exits_with_2_and_prints_to_standard_error() {
     assert_eq!(result.stdout, "");
     assert_eq!(result.stderr, "roz: --bogus: unknown option\n");
 }
+
+#[test]
+fn lists_every_entry_with_its_tags_lined_up_with_t() {
+    // [Step] Make entries whose names sort differently in Finder than as plain strings
+    let sandbox = Sandbox::new();
+    sandbox.file("file10.txt", &["work"]);
+    sandbox.file("file2.txt", &[]);
+    sandbox.folder("Archive", &["old", "Work"]);
+
+    // [Step] List them with their tags, and expect Finder's order and aligned tags
+    let result = sandbox.roz(&["-t"]);
+    assert_eq!(result.status, 0);
+    assert_eq!(result.stderr, "");
+    assert_eq!(
+        result.lines(),
+        ["Archive     old, Work", "file2.txt", "file10.txt  work"]
+    );
+}
+
+#[test]
+fn filters_with_tags_shown() {
+    // [Step] Make entries with overlapping tags
+    let sandbox = Sandbox::new();
+    sandbox.file("a.txt", &["Work", "urgent"]);
+    sandbox.file("b.txt", &["work"]);
+
+    // [Step] Expect the matches with their tags
+    assert_eq!(
+        sandbox.roz(&["-t", "work"]).lines(),
+        ["a.txt  Work, urgent", "b.txt  work"]
+    );
+    assert_eq!(
+        sandbox.roz(&["ls", "-t", "WORK", "Urgent"]).lines(),
+        ["a.txt  Work, urgent"]
+    );
+}
+
+#[test]
+fn hides_the_tags_by_default_and_with_capital_t_and_the_last_flag_wins() {
+    // [Step] Make a tagged and an untagged entry
+    let sandbox = Sandbox::new();
+    sandbox.file("a.txt", &["work", "urgent"]);
+    sandbox.file("b.txt", &[]);
+
+    // [Step] Expect just the names by default, with -T or --no-tags, and when -T comes last
+    for flags in [&[][..], &["-T"], &["--no-tags"], &["-t", "-T"]] {
+        assert_eq!(
+            sandbox.roz(flags).lines(),
+            ["a.txt", "b.txt"],
+            "flags: {flags:?}"
+        );
+        let with_ls = [&["ls"][..], flags].concat();
+        assert_eq!(
+            sandbox.roz(&with_ls).lines(),
+            ["a.txt", "b.txt"],
+            "flags: {flags:?}"
+        );
+    }
+
+    // [Step] Expect the tags with -t or --tags, and when -t comes last
+    for flags in [&["-t"][..], &["--tags"], &["-T", "-t"]] {
+        let with_ls = [&["ls"][..], flags].concat();
+        assert_eq!(
+            sandbox.roz(&with_ls).lines(),
+            ["a.txt  work, urgent", "b.txt"],
+            "flags: {flags:?}"
+        );
+    }
+
+    // [Step] Expect a tags flag after a tag to be a usage error
+    let misplaced = sandbox.roz(&["work", "-t"]);
+    assert_eq!(misplaced.status, 2);
+    assert_eq!(
+        misplaced.stderr,
+        "roz: ls: -t must come before the tags (try 'roz ls -t <tag>')\n"
+    );
+}
