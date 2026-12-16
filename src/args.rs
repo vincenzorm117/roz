@@ -26,6 +26,118 @@ impl fmt::Display for UsageError {
     }
 }
 
+/// A fully parsed command line: the `invocation` rule. Parsed once in
+/// `main.rs` and passed whole to the functions that need it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invocation {
+    /// The command to run. Without `ls`, this is the `roz [<tag> ...]` shorthand for `ls`.
+    pub command: Command,
+}
+
+/// The `command` rule: what Roz was asked to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// `ls [<option> ...] [<tag> ...]`, or the `roz [<option> ...] [<tag> ...]`
+    /// shorthand: list the entries that have every tag, as `options` say.
+    List {
+        tags: Vec<String>,
+        options: ListOptions,
+    },
+}
+
+/// How `roz ls` lists entries, as set by its flags.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListOptions {}
+
+/// `invocation = "roz" , [ command ] ;`
+///
+/// The entry point: parses everything after the program name.
+pub fn parse_arguments(all: &[String]) -> Result<Invocation, UsageError> {
+    let mut arguments: Arguments = all;
+
+    // [Step] Read the command from the arguments
+    let command = parse_command(&mut arguments)?;
+
+    Ok(Invocation { command })
+}
+
+/// `command = list-command ;`
+pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Case] Anything is `ls`, which can be written without the keyword
+    parse_list(arguments)
+}
+
+/// Every flag `ls` takes, so one after a tag can be reported as out of place.
+const LIST_FLAG_NAMES: &[&str] = &[];
+
+/// `list-command = [ "ls" ] , { tag } ;`
+///
+/// The `ls` keyword is optional: `roz [<tag> ...]` is shorthand for
+/// `roz ls [<tag> ...]`. To filter by a tag named `ls`, use `roz ls ls`.
+pub fn parse_list(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Case] If the `ls` keyword was given, consume it
+    if arguments.first().is_some_and(|first| first == "ls") {
+        *arguments = &arguments[1..];
+    }
+
+    // [Step] Read every remaining argument as a tag, rejecting ls's flags there
+    let tags = parse_tags(arguments, "ls", LIST_FLAG_NAMES)?;
+
+    Ok(Command::List {
+        tags,
+        options: ListOptions::default(),
+    })
+}
+
+/// `{ tag }`: reads every remaining argument as a tag. One of `flag_names`
+/// there is a usage error that says to move it before the tags.
+pub fn parse_tags(
+    arguments: &mut Arguments,
+    command: &str,
+    flag_names: &[&str],
+) -> Result<Vec<String>, UsageError> {
+    // [Step] Read words until the arguments run out
+    let mut tags = Vec::new();
+    while let Some(next) = arguments.first() {
+        // [Case] One of the command's flags after a tag is out of place
+        if let Some((name, _)) = split_flag(next)
+            && flag_names.contains(&name.as_str())
+        {
+            return Err(UsageError::new(format!(
+                "{command}: {name} must come before the tags (try 'roz {command} {name} <tag>')"
+            )));
+        }
+        tags.push(parse_word(arguments)?);
+    }
+
+    Ok(tags)
+}
+
+/// `word = ? any non-empty argument that doesn't start with "-" ? ;`
+///
+/// Consumes one argument.
+pub fn parse_word(arguments: &mut Arguments) -> Result<String, UsageError> {
+    // [Step] Take the next argument
+    let word = pop_first(arguments).unwrap_or_default();
+
+    // [Case] An empty argument isn't a word
+    if word.is_empty() {
+        return Err(UsageError::new("empty argument"));
+    }
+
+    // [Case] Anything starting with `-` is an option, which isn't allowed here
+    if word.starts_with('-') {
+        return Err(unsupported_option_error(&word));
+    }
+
+    Ok(word)
+}
+
+/// The usage error for an option where none is allowed.
+fn unsupported_option_error(option: &str) -> UsageError {
+    UsageError::new(format!("{option}: unknown option"))
+}
+
 /// The arguments not yet read: a slice that each `parse_…` function moves past what it consumes.
 pub type Arguments<'a> = &'a [String];
 
