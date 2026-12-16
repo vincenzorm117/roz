@@ -51,54 +51,76 @@ func runFind(tags: [String], order: SearchOrder) -> Int32 {
 
     // [Step] Start with the current directory's entries
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    guard var pending = readChildren(of: root, path: nil, exitCode: &exitCode) else {
+    guard let entries = readChildren(of: root, path: nil, exitCode: &exitCode) else {
         // [Case] If the starting directory can't be read, there's nothing to search
         return exitCode
     }
 
-    // [Step] For a depth-first walk, `pending` is a stack, so keep it reversed to pop the first name first
-    if order == .depthFirst {
-        pending.reverse()
+    // [Step] Walk the tree in the chosen order
+    switch order {
+    case .breadthFirst:
+        // [Case] `-b`/`--breadth`, the default: each level before the next
+        searchBreadthFirst(from: entries, wanted: wanted, exitCode: &exitCode)
+    case .depthFirst:
+        // [Case] `-d`/`--depth`: each folder's contents right after it
+        searchDepthFirst(from: entries, wanted: wanted, exitCode: &exitCode)
     }
+
+    // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
+    return exitCode
+}
+
+/// Walks the tree breadth-first from `entries`, the starting directory's
+/// entries: every entry one level down, then two levels down, and so on. Prints
+/// each entry that has every `wanted` tag. Uses a queue, so a whole level is held at once.
+private func searchBreadthFirst(from entries: [FoundEntry], wanted: Set<String>, exitCode: inout Int32) {
+    // [Step] Queue the starting entries in name order; `next` is the front of the queue
+    var queue = entries
     var next = 0
 
-    // [Step] Visit entries until none are left, printing each match and adding its children to `pending`
-    while true {
-        let entry: FoundEntry
-        switch order {
-        case .depthFirst:
-            // [Case] Depth-first: take the most recently added entry, so a folder's contents come right after it
-            guard let last = pending.popLast() else { return exitCode }
-            entry = last
-        case .breadthFirst:
-            // [Case] Breadth-first: take the oldest entry, so each level comes out before the next
-            guard next < pending.count else { return exitCode }
-            entry = pending[next]
-            next += 1
-        }
+    // [Step] Visit the oldest queued entry until the queue is empty
+    while next < queue.count {
+        let entry = queue[next]
+        next += 1
+        printIfMatch(entry, wanted: wanted)
 
-        // [Case] If the entry has every wanted tag, print its path and tags
-        if wanted.isSubset(of: Set(entry.tags.map { $0.lowercased() })) {
-            printMatch(entry)
-        }
-
-        // [Case] If the entry is a folder to look inside, add its children
+        // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
         if entry.descends, let children = readChildren(of: entry.url, path: entry.path, exitCode: &exitCode) {
-            switch order {
-            case .depthFirst:
-                // [Case] Depth-first: push them reversed, so the first name is visited next
-                pending.append(contentsOf: children.reversed())
-            case .breadthFirst:
-                // [Case] Breadth-first: queue them in name order behind the current level
-                pending.append(contentsOf: children)
-            }
+            queue.append(contentsOf: children)
         }
 
-        // [Case] Once a breadth-first queue's visited front grows large, drop it to save memory
-        if order == .breadthFirst && next > 4096 && next * 2 > pending.count {
-            pending.removeFirst(next)
+        // [Case] Once the visited front of the queue grows large, drop it to save memory
+        if next > 4096 && next * 2 > queue.count {
+            queue.removeFirst(next)
             next = 0
         }
+    }
+}
+
+/// Walks the tree depth-first from `entries`, the starting directory's entries,
+/// in pre-order: a folder, then everything inside it, then its next sibling.
+/// Prints each entry that has every `wanted` tag. Uses a stack, so only the
+/// current path and its siblings are held.
+private func searchDepthFirst(from entries: [FoundEntry], wanted: Set<String>, exitCode: inout Int32) {
+    // [Step] Push the starting entries reversed, so the first name is on top
+    var stack = Array(entries.reversed())
+
+    // [Step] Visit the top entry until the stack is empty
+    while let entry = stack.popLast() {
+        printIfMatch(entry, wanted: wanted)
+
+        // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
+        if entry.descends, let children = readChildren(of: entry.url, path: entry.path, exitCode: &exitCode) {
+            stack.append(contentsOf: children.reversed())
+        }
+    }
+}
+
+/// Prints `entry` if it has every `wanted` tag (lowercased), ignoring case.
+private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>) {
+    // [Case] If the entry has every wanted tag, print its path and tags
+    if wanted.isSubset(of: Set(entry.tags.map { $0.lowercased() })) {
+        printMatch(entry)
     }
 }
 
