@@ -19,16 +19,29 @@ report.pdf   Work, Urgent
 
 ## Install
 
+### With Homebrew
+
+This repository is also a Homebrew tap. Tap it once, then install:
+
+```sh
+brew tap vincenzorm117/roz https://github.com/vincenzorm117/roz
+brew install roz
+```
+
+Homebrew installs the prebuilt binary for your Mac from the latest release and checks its SHA-256. Later releases arrive with `brew upgrade roz`.
+
 ### From a release
 
-Each release has a prebuilt binary for Apple silicon (`arm64`) and Intel (`x86_64`), with a SHA-256 checksum. The repository is private, so download with the [GitHub CLI](https://cli.github.com) while signed in to an account that can see it:
+Each release has a prebuilt binary for Apple silicon (`arm64`) and Intel (`x86_64`), with a SHA-256 checksum:
 
 ```sh
 # Pick your Mac's architecture: arm64 (Apple silicon) or x86_64 (Intel)
 arch=$(uname -m)
 
 # Download the archive and its checksum, and check them
-gh release download v1.0.0 -R vincenzorm117/roz -p "roz-1.0.0-macos-${arch}.tar.gz*"
+base=https://github.com/vincenzorm117/roz/releases/download/v1.0.0
+curl -fLO "$base/roz-1.0.0-macos-${arch}.tar.gz"
+curl -fLO "$base/roz-1.0.0-macos-${arch}.tar.gz.sha256"
 shasum -a 256 -c "roz-1.0.0-macos-${arch}.tar.gz.sha256"
 
 # Unpack it and put roz on your PATH
