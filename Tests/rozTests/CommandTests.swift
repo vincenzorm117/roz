@@ -72,6 +72,21 @@ struct ListCommandTests {
         #expect(misplaced.stderr == "roz: ls: -t must come before the tags (try 'roz ls -t <tag>')\n")
     }
 
+    @Test("-a includes hidden entries")
+    func all() throws {
+        // [Step] Make a hidden and a visible file
+        let sandbox = try Sandbox()
+        try sandbox.file(".secret", tags: ["work"])
+        try sandbox.file("visible", tags: ["work"])
+
+        // [Step] Expect -a and --all to list both, and a tag filter to still apply
+        for flag in ["-a", "--all"] {
+            #expect(try sandbox.roz(flag).lines == [".secret", "visible"], "flag: \(flag)")
+        }
+        #expect(try sandbox.roz("ls", "-a", "-t", "work").lines == [".secret  work", "visible  work"])
+        #expect(try sandbox.roz("-a", "nothing").lines == [])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output
@@ -397,6 +412,24 @@ struct FindCommandTests {
         let misplaced = try sandbox.roz("find", "work", "--no-tags")
         #expect(misplaced.status == 2)
         #expect(misplaced.stderr == "roz: find: --no-tags must come before the tags (try 'roz find --no-tags <tag>')\n")
+    }
+
+    @Test("-a includes hidden entries and searches hidden folders")
+    func all() throws {
+        // [Step] Search the tree, which has a tagged file in a hidden folder, with each spelling of -a
+        let sandbox = try makeTree()
+        for flag in ["-a", "--all"] {
+            #expect(try runRoz(["find", flag, "-t", "work"], in: sandbox.url).lines == [
+                "a  work",
+                "b.txt  work, urgent",
+                ".hidden/h.txt  work",
+                "c/z.txt  Work",
+                "a/deep/x.txt  work",
+            ], "flag: \(flag)")
+        }
+
+        // [Step] Expect -a with depth-first to list the hidden folder and its contents first
+        #expect(try sandbox.roz("find", "-a", "-d").lines.prefix(2) == [".hidden", ".hidden/h.txt"])
     }
 
     @Test("Doesn't follow symlinked folders or enter packages")

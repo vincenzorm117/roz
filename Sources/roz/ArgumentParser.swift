@@ -26,9 +26,9 @@ struct Invocation {
 
 /// The `command` rule: what Roz was asked to do.
 enum Command {
-    /// `ls [-t | -T] [<tag> ...]`, or the `roz [-t | -T] [<tag> ...]` shorthand: list
-    /// the entries that have every tag, with their tags if `showTags`.
-    case list(tags: [String], showTags: Bool)
+    /// `ls [<option> ...] [<tag> ...]`, or the `roz [<option> ...] [<tag> ...]`
+    /// shorthand: list the entries that have every tag, as `options` say.
+    case list(tags: [String], options: ListOptions)
 
     /// `set <file> [<file> ...] -- <tag> [<tag> ...]`: add the tags to the files.
     case set(tags: [String], files: [String])
@@ -48,9 +48,30 @@ enum Command {
     /// `version` or `--version`: show the version number.
     case version
 
-    /// `find [-b | -d] [-t | -T] [<tag> ...]`: search the whole tree for entries with
-    /// every tag, or list every entry, with their tags if `showTags`.
-    case find(tags: [String], order: SearchOrder, showTags: Bool)
+    /// `find [<option> ...] [<tag> ...]`: search the whole tree for entries with
+    /// every tag, or list every entry, as `options` say.
+    case find(tags: [String], options: FindOptions)
+}
+
+/// How `roz ls` lists entries, as set by its flags.
+struct ListOptions: Equatable {
+    /// `-t`/`--tags`: show each entry's tags after its name. Off by default, or with `-T`/`--no-tags`.
+    var showTags = false
+
+    /// `-a`/`--all`: include hidden entries.
+    var all = false
+}
+
+/// How `roz find` searches and prints, as set by its flags.
+struct FindOptions: Equatable {
+    /// `-b`/`--breadth` (the default) or `-d`/`--depth`: the order to walk the tree in.
+    var order = SearchOrder.breadthFirst
+
+    /// `-t`/`--tags`: show each match's tags after its path. Off by default, or with `-T`/`--no-tags`.
+    var showTags = false
+
+    /// `-a`/`--all`: include hidden entries, and search inside hidden folders.
+    var all = false
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -206,31 +227,42 @@ private let depthFlagNames = ["-d", "--depth"]
 private let tagsFlagNames = ["-t", "--tags"]
 private let noTagsFlagNames = ["-T", "--no-tags"]
 
+/// The names of the `-a`/`--all` flag, which includes hidden entries.
+private let allFlagNames = ["-a", "--all"]
+
+/// Every flag `ls` takes, so one after a tag can be reported as out of place.
+private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames
+
+/// Every flag `find` takes, so one after a tag can be reported as out of place.
+private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames
+
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// With no tags, every entry matches. The search is breadth-first and tags are
-/// hidden unless a flag says otherwise. The flags come before the tags, in any
-/// order, and the last of each kind wins. After `find`, `-d` means `--depth`;
+/// With no tags, every entry matches. The search is breadth-first, tags are
+/// hidden, and hidden entries are skipped unless a flag says otherwise. The
+/// flags come before the tags, in any order, and the last of each kind wins. After `find`, `-d` means `--depth`;
 /// `--dir` is still an error. To filter by a tag named `find`, use `roz ls find`.
 func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Step] Consume the `find` keyword
     arguments.removeFirst()
-    var order = SearchOrder.breadthFirst
-    var showTags = false
+    var options = FindOptions()
 
-    // [Step] Read order and tags flags until something else comes up, letting the last of each kind win
+    // [Step] Read flags until something else comes up, letting the last of each kind win
     while true {
         if try parseFlag(&arguments, names: breadthFlagNames, takesValue: false) != nil {
             // [Case] `-b`/`--breadth`: search breadth-first
-            order = .breadthFirst
+            options.order = .breadthFirst
         } else if try parseFlag(&arguments, names: depthFlagNames, takesValue: false) != nil {
             // [Case] `-d`/`--depth`: search depth-first
-            order = .depthFirst
+            options.order = .depthFirst
         } else if let tagsFlag = try parseTagsFlag(&arguments) {
             // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide each match's tags
-            showTags = tagsFlag
+            options.showTags = tagsFlag
+        } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
+            // [Case] `-a`/`--all`: include hidden entries and search hidden folders
+            options.all = true
         } else {
             // [Case] Anything else starts the tags
             break
@@ -238,9 +270,9 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     }
 
     // [Step] Read every remaining argument as a tag, rejecting find's flags there
-    let tags = try parseTags(&arguments, command: "find", flagNames: breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames)
+    let tags = try parseTags(&arguments, command: "find", flagNames: findFlagNames)
 
-    return .find(tags: tags, order: order, showTags: showTags)
+    return .find(tags: tags, options: options)
 }
 
 /// `tags-option = "-t" | "--tags" | "-T" | "--no-tags" ;`
@@ -371,28 +403,39 @@ func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
     return values
 }
 
-/// `list-command = [ "ls" ] , { tags-option } , { tag } ;`
+/// `list-command = [ "ls" ] , { list-option } , { tag } ;`
+/// `list-option = tags-option | "-a" | "--all" ;`
 ///
-/// The `ls` keyword is optional: `roz [-t | -T] [<tag> ...]` is shorthand for
-/// `roz ls [-t | -T] [<tag> ...]`. Tags are hidden unless `-t`/`--tags` is
-/// given; the flags come before the tags, and the last one wins. To filter by
-/// a tag named `ls`, use `roz ls ls`.
+/// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
+/// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
+/// `-t`/`--tags` is given, and hidden entries are skipped unless `-a`/`--all`
+/// is. The flags come before the tags, in any order; of `-t` and `-T`, the last
+/// one wins. To filter by a tag named `ls`, use `roz ls ls`.
 func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] If the `ls` keyword was given, consume it
     if arguments.first == "ls" {
         arguments.removeFirst()
     }
 
-    // [Step] Read tags flags until something else comes up, letting the last one win
-    var showTags = false
-    while let tagsFlag = try parseTagsFlag(&arguments) {
-        showTags = tagsFlag
+    // [Step] Read flags until something else comes up
+    var options = ListOptions()
+    while true {
+        if let tagsFlag = try parseTagsFlag(&arguments) {
+            // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide the tags, letting the last one win
+            options.showTags = tagsFlag
+        } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
+            // [Case] `-a`/`--all`: include hidden entries
+            options.all = true
+        } else {
+            // [Case] Anything else starts the tags
+            break
+        }
     }
 
     // [Step] Read every remaining argument as a tag, rejecting ls's flags there
-    let tags = try parseTags(&arguments, command: "ls", flagNames: tagsFlagNames + noTagsFlagNames)
+    let tags = try parseTags(&arguments, command: "ls", flagNames: listFlagNames)
 
-    return .list(tags: tags, showTags: showTags)
+    return .list(tags: tags, options: options)
 }
 
 /// `{ tag }`: reads every remaining argument as a tag. One of `flagNames`
