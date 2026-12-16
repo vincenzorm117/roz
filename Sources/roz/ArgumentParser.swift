@@ -40,6 +40,12 @@ enum Command {
 
     /// `rm <file> [<file> ...] -- <tag> [<tag> ...]`: remove the tags from the files.
     case remove(tags: [String], files: [String])
+
+    /// `help`, `-h` or `--help`: show the help text.
+    case help
+
+    /// `--version`: show Roz's version.
+    case version
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -124,8 +130,20 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = set-command | rm-command | tags-command | clear-command | list-command ;`
+/// `command = help-command | version-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Case] `help`, `-h` or `--help` asks for the help text
+    if let first = arguments.first, helpNames.contains(first) {
+        try parseAlone(&arguments)
+        return .help
+    }
+
+    // [Case] `--version` asks for the version
+    if arguments.first == "--version" {
+        try parseAlone(&arguments)
+        return .version
+    }
+
     // [Case] `set` starts a set command
     if arguments.first == "set" {
         return try parseSet(&arguments)
@@ -148,6 +166,23 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
 
     // [Case] Anything else is `ls`, which can be written without the keyword
     return try parseList(&arguments)
+}
+
+/// The names `help-command` can be given as.
+private let helpNames = ["help", "-h", "--help"]
+
+/// `help-command = "help" | "-h" | "--help" ;` and `version-command = "--version" ;`
+///
+/// Consumes the keyword, which must be the last argument. To filter by a tag
+/// named `help`, use `roz ls help`.
+func parseAlone(_ arguments: inout ArraySlice<String>) throws {
+    // [Step] Consume the keyword
+    let keyword = arguments.removeFirst()
+
+    // [Case] If anything follows, it's a usage error
+    if !arguments.isEmpty {
+        throw UsageError(message: "\(keyword): takes no arguments")
+    }
 }
 
 /// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
