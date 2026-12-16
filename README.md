@@ -68,7 +68,7 @@ $ roz version
 
 ```
 roz [-d <dir>] [ls] [-a] [-t | -T] [<tag> ...]
-roz [-d <dir>] find [-b | -d] [-t | -T] [<tag> ...]
+roz [-d <dir>] find [-b | -d] [-a] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
 roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
@@ -188,6 +188,8 @@ Projects/roz/old-draft.md
 Projects/roz/spec.md
 Projects/site/index.html
 ```
+
+Hidden entries are skipped, and hidden folders aren't searched, unless you add `-a` (or `--all`), as with `ls`.
 
 `find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
 

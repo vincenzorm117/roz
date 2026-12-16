@@ -414,6 +414,24 @@ struct FindCommandTests {
         #expect(misplaced.stderr == "roz: find: --no-tags must come before the tags (try 'roz find --no-tags <tag>')\n")
     }
 
+    @Test("-a includes hidden entries and searches hidden folders")
+    func all() throws {
+        // [Step] Search the tree, which has a tagged file in a hidden folder, with each spelling of -a
+        let sandbox = try makeTree()
+        for flag in ["-a", "--all"] {
+            #expect(try runRoz(["find", flag, "-t", "work"], in: sandbox.url).lines == [
+                "a  work",
+                "b.txt  work, urgent",
+                ".hidden/h.txt  work",
+                "c/z.txt  Work",
+                "a/deep/x.txt  work",
+            ], "flag: \(flag)")
+        }
+
+        // [Step] Expect -a with depth-first to list the hidden folder and its contents first
+        #expect(try sandbox.roz("find", "-a", "-d").lines.prefix(2) == [".hidden", ".hidden/h.txt"])
+    }
+
     @Test("Doesn't follow symlinked folders or enter packages")
     func symlinksAndPackages() throws {
         // [Step] Make a tagged file in a folder outside the search, and a symlink to that folder inside it

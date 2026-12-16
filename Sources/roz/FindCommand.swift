@@ -33,12 +33,13 @@ private let walkKeys: [URLResourceKey] = [
     .isPackageKey, // Whether the entry is a package, such as an `.app`, so it isn't entered
 ]
 
-/// `roz find [-b | -d] [-t | -T] [<tag> ...]`: prints every entry at any depth
+/// `roz find [<option> ...] [<tag> ...]`: prints every entry at any depth
 /// below the current directory that has every given tag (or every entry, if no
-/// tags are given), as its relative path, followed by its tags if `showTags`
-/// (`-t`/`--tags`). Tags match without regard to case. Hidden entries are skipped, and
-/// packages and symlinked folders aren't entered. Returns the exit code.
-func runFind(tags: [String], order: SearchOrder, showTags: Bool) -> Int32 {
+/// tags are given), as its relative path, followed by its tags if
+/// `options.showTags` (`-t`/`--tags`). Tags match without regard to case. Hidden
+/// entries are skipped, and hidden folders not searched, unless `options.all`
+/// (`-a`/`--all`). Packages and symlinked folders aren't entered. Returns the exit code.
+func runFind(tags: [String], options: FindOptions) -> Int32 {
     // [Step] Ignore SIGPIPE, so a closed pipe (as with `| head`) shows up as a write error that `printMatch` can end on quietly
     signal(SIGPIPE, SIG_IGN)
 
@@ -57,19 +58,19 @@ func runFind(tags: [String], order: SearchOrder, showTags: Bool) -> Int32 {
 
     // [Step] Start with the current directory's entries
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    guard let entries = readChildren(of: root, path: nil, exitCode: &exitCode) else {
+    guard let entries = readChildren(of: root, path: nil, includeHidden: options.all, exitCode: &exitCode) else {
         // [Case] If the starting directory can't be read, there's nothing to search
         return exitCode
     }
 
     // [Step] Walk the tree in the chosen order
-    switch order {
+    switch options.order {
     case .breadthFirst:
         // [Case] `-b`/`--breadth`, the default: each level before the next
-        searchBreadthFirst(from: entries, wanted: wanted, showTags: showTags, exitCode: &exitCode)
+        searchBreadthFirst(from: entries, wanted: wanted, options: options, exitCode: &exitCode)
     case .depthFirst:
         // [Case] `-d`/`--depth`: each folder's contents right after it
-        searchDepthFirst(from: entries, wanted: wanted, showTags: showTags, exitCode: &exitCode)
+        searchDepthFirst(from: entries, wanted: wanted, options: options, exitCode: &exitCode)
     }
 
     // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
@@ -78,8 +79,8 @@ func runFind(tags: [String], order: SearchOrder, showTags: Bool) -> Int32 {
 
 /// Walks the tree breadth-first from `entries`, the starting directory's
 /// entries: every entry one level down, then two levels down, and so on. Prints
-/// each entry that has every `wanted` tag, with its tags if `showTags`. Uses a queue, so a whole level is held at once.
-private func searchBreadthFirst(from entries: [FoundEntry], wanted: Set<String>, showTags: Bool, exitCode: inout Int32) {
+/// each entry that has every `wanted` tag, as `options` say. Uses a queue, so a whole level is held at once.
+private func searchBreadthFirst(from entries: [FoundEntry], wanted: Set<String>, options: FindOptions, exitCode: inout Int32) {
     // [Step] Queue the starting entries in name order; `next` is the front of the queue
     var queue = entries
     var next = 0
@@ -88,10 +89,10 @@ private func searchBreadthFirst(from entries: [FoundEntry], wanted: Set<String>,
     while next < queue.count {
         let entry = queue[next]
         next += 1
-        printIfMatch(entry, wanted: wanted, showTags: showTags)
+        printIfMatch(entry, wanted: wanted, options: options)
 
         // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
-        if entry.descends, let children = readChildren(of: entry.url, path: entry.path, exitCode: &exitCode) {
+        if entry.descends, let children = readChildren(of: entry.url, path: entry.path, includeHidden: options.all, exitCode: &exitCode) {
             queue.append(contentsOf: children)
         }
 
@@ -105,18 +106,18 @@ private func searchBreadthFirst(from entries: [FoundEntry], wanted: Set<String>,
 
 /// Walks the tree depth-first from `entries`, the starting directory's entries,
 /// in pre-order: a folder, then everything inside it, then its next sibling.
-/// Prints each entry that has every `wanted` tag, with its tags if `showTags`. Uses a stack, so only the
+/// Prints each entry that has every `wanted` tag, as `options` say. Uses a stack, so only the
 /// current path and its siblings are held.
-private func searchDepthFirst(from entries: [FoundEntry], wanted: Set<String>, showTags: Bool, exitCode: inout Int32) {
+private func searchDepthFirst(from entries: [FoundEntry], wanted: Set<String>, options: FindOptions, exitCode: inout Int32) {
     // [Step] Push the starting entries reversed, so the first name is on top
     var stack = Array(entries.reversed())
 
     // [Step] Visit the top entry until the stack is empty
     while let entry = stack.popLast() {
-        printIfMatch(entry, wanted: wanted, showTags: showTags)
+        printIfMatch(entry, wanted: wanted, options: options)
 
         // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
-        if entry.descends, let children = readChildren(of: entry.url, path: entry.path, exitCode: &exitCode) {
+        if entry.descends, let children = readChildren(of: entry.url, path: entry.path, includeHidden: options.all, exitCode: &exitCode) {
             stack.append(contentsOf: children.reversed())
         }
     }
@@ -124,20 +125,20 @@ private func searchDepthFirst(from entries: [FoundEntry], wanted: Set<String>, s
 
 /// Prints `entry` if it has every `wanted` tag (lowercased), ignoring case.
 /// An empty `wanted` matches every entry.
-private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>, showTags: Bool) {
+private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>, options: FindOptions) {
     // [Case] If the entry has every wanted tag, print it
     if wanted.isSubset(of: Set(entry.tags.map { $0.lowercased() })) {
-        printMatch(entry, showTags: showTags)
+        printMatch(entry, options: options)
     }
 }
 
-/// Prints a match as its path, or with `showTags`, as its path, two spaces, and
-/// its tags. Matches are printed as they're found, so the tags aren't lined up
+/// Prints a match as its path, or with `options.showTags`, as its path, two
+/// spaces, and its tags. Matches are printed as they're found, so the tags aren't lined up
 /// in a column. If standard output has been closed, as when `head` has read all
 /// it wants, exits quietly with 0.
-private func printMatch(_ entry: FoundEntry, showTags: Bool) {
+private func printMatch(_ entry: FoundEntry, options: FindOptions) {
     // [Case] If tags are hidden or the entry has none, print just its path, with no trailing spaces
-    if !showTags || entry.tags.isEmpty {
+    if !options.showTags || entry.tags.isEmpty {
         print(entry.path)
     } else {
         // [Case] Otherwise, print its path and its tags
@@ -150,16 +151,17 @@ private func printMatch(_ entry: FoundEntry, showTags: Bool) {
     }
 }
 
-/// Reads the non-hidden entries of the folder at `url`, in Finder's name order.
+/// Reads the entries of the folder at `url`, in Finder's name order, skipping
+/// hidden ones unless `includeHidden`.
 /// `path` is the folder's path relative to the starting directory, or `nil` for
 /// the starting directory itself. Returns `nil`, after reporting why and setting
 /// `exitCode` to 1, if the folder can't be read. An entry whose details can't be
 /// read is reported and left out.
-private func readChildren(of url: URL, path: String?, exitCode: inout Int32) -> [FoundEntry]? {
-    // [Step] List the folder, skipping hidden entries and prefetching what the walk needs
+private func readChildren(of url: URL, path: String?, includeHidden: Bool, exitCode: inout Int32) -> [FoundEntry]? {
+    // [Step] List the folder, skipping hidden entries unless asked not to, and prefetching what the walk needs
     let urls: [URL]
     do {
-        urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: walkKeys, options: [.skipsHiddenFiles])
+        urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: walkKeys, options: includeHidden ? [] : [.skipsHiddenFiles])
     } catch {
         // [Case] If the folder can't be read, such as for lack of permission, report it and skip it
         printError("find: \(path ?? url.path): \(systemReason(error))")

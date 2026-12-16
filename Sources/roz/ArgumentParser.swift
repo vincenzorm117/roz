@@ -48,9 +48,9 @@ enum Command {
     /// `version` or `--version`: show the version number.
     case version
 
-    /// `find [-b | -d] [-t | -T] [<tag> ...]`: search the whole tree for entries with
-    /// every tag, or list every entry, with their tags if `showTags`.
-    case find(tags: [String], order: SearchOrder, showTags: Bool)
+    /// `find [<option> ...] [<tag> ...]`: search the whole tree for entries with
+    /// every tag, or list every entry, as `options` say.
+    case find(tags: [String], options: FindOptions)
 }
 
 /// How `roz ls` lists entries, as set by its flags.
@@ -59,6 +59,18 @@ struct ListOptions: Equatable {
     var showTags = false
 
     /// `-a`/`--all`: include hidden entries.
+    var all = false
+}
+
+/// How `roz find` searches and prints, as set by its flags.
+struct FindOptions: Equatable {
+    /// `-b`/`--breadth` (the default) or `-d`/`--depth`: the order to walk the tree in.
+    var order = SearchOrder.breadthFirst
+
+    /// `-t`/`--tags`: show each match's tags after its path. Off by default, or with `-T`/`--no-tags`.
+    var showTags = false
+
+    /// `-a`/`--all`: include hidden entries, and search inside hidden folders.
     var all = false
 }
 
@@ -221,31 +233,36 @@ private let allFlagNames = ["-a", "--all"]
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
 private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames
 
+/// Every flag `find` takes, so one after a tag can be reported as out of place.
+private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames
+
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// With no tags, every entry matches. The search is breadth-first and tags are
-/// hidden unless a flag says otherwise. The flags come before the tags, in any
-/// order, and the last of each kind wins. After `find`, `-d` means `--depth`;
+/// With no tags, every entry matches. The search is breadth-first, tags are
+/// hidden, and hidden entries are skipped unless a flag says otherwise. The
+/// flags come before the tags, in any order, and the last of each kind wins. After `find`, `-d` means `--depth`;
 /// `--dir` is still an error. To filter by a tag named `find`, use `roz ls find`.
 func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Step] Consume the `find` keyword
     arguments.removeFirst()
-    var order = SearchOrder.breadthFirst
-    var showTags = false
+    var options = FindOptions()
 
-    // [Step] Read order and tags flags until something else comes up, letting the last of each kind win
+    // [Step] Read flags until something else comes up, letting the last of each kind win
     while true {
         if try parseFlag(&arguments, names: breadthFlagNames, takesValue: false) != nil {
             // [Case] `-b`/`--breadth`: search breadth-first
-            order = .breadthFirst
+            options.order = .breadthFirst
         } else if try parseFlag(&arguments, names: depthFlagNames, takesValue: false) != nil {
             // [Case] `-d`/`--depth`: search depth-first
-            order = .depthFirst
+            options.order = .depthFirst
         } else if let tagsFlag = try parseTagsFlag(&arguments) {
             // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide each match's tags
-            showTags = tagsFlag
+            options.showTags = tagsFlag
+        } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
+            // [Case] `-a`/`--all`: include hidden entries and search hidden folders
+            options.all = true
         } else {
             // [Case] Anything else starts the tags
             break
@@ -253,9 +270,9 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     }
 
     // [Step] Read every remaining argument as a tag, rejecting find's flags there
-    let tags = try parseTags(&arguments, command: "find", flagNames: breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames)
+    let tags = try parseTags(&arguments, command: "find", flagNames: findFlagNames)
 
-    return .find(tags: tags, order: order, showTags: showTags)
+    return .find(tags: tags, options: options)
 }
 
 /// `tags-option = "-t" | "--tags" | "-T" | "--no-tags" ;`

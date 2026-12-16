@@ -196,18 +196,18 @@ struct ArgumentParserTests {
     @Test("find searches breadth-first by default")
     func findDefaultOrder() throws {
         // [Step] Parse `find` with two tags, and expect both tags and the breadth-first order
-        guard case .find(let tags, let order, _) = try command(["find", "work", "urgent"]) else {
+        guard case .find(let tags, let options) = try command(["find", "work", "urgent"]) else {
             Issue.record("expected .find")
             return
         }
         #expect(tags == ["work", "urgent"])
-        #expect(order == .breadthFirst)
+        #expect(options.order == .breadthFirst)
     }
 
     @Test("find takes no tags, with or without an order flag", arguments: [[String](), ["-b"], ["-d"]])
     func findNoTags(flags: [String]) throws {
         // [Step] Parse `find` with no tags, and expect an empty tag list
-        guard case .find(let tags, _, _) = try command(["find"] + flags) else {
+        guard case .find(let tags, _) = try command(["find"] + flags) else {
             Issue.record("expected .find")
             return
         }
@@ -225,12 +225,12 @@ struct ArgumentParserTests {
     ])
     func findOrder(flags: [String], expected: SearchOrder) throws {
         // [Step] Parse the flags followed by a tag, and expect the chosen order
-        guard case .find(let tags, let order, _) = try command(["find"] + flags + ["work"]) else {
+        guard case .find(let tags, let options) = try command(["find"] + flags + ["work"]) else {
             Issue.record("expected .find")
             return
         }
         #expect(tags == ["work"])
-        #expect(order == expected)
+        #expect(options.order == expected)
     }
 
     @Test("find hides tags by default, and its tags flags mix with the order flags", arguments: [
@@ -243,13 +243,29 @@ struct ArgumentParserTests {
     ])
     func findTagsFlags(flags: [String], expected: Bool, expectedOrder: SearchOrder) throws {
         // [Step] Parse the flags followed by a tag, and expect the chosen setting and order
-        guard case .find(let tags, let order, let showTags) = try command(["find"] + flags + ["work"]) else {
+        guard case .find(let tags, let options) = try command(["find"] + flags + ["work"]) else {
             Issue.record("expected .find")
             return
         }
         #expect(tags == ["work"])
-        #expect(showTags == expected)
-        #expect(order == expectedOrder)
+        #expect(options.showTags == expected)
+        #expect(options.order == expectedOrder)
+    }
+
+    @Test("find's -a includes hidden entries, in either spelling, mixed with the other flags", arguments: [
+        ([String](), false),
+        (["-a"], true),
+        (["--all"], true),
+        (["-d", "-a", "-t"], true),
+    ])
+    func findAllFlag(flags: [String], expected: Bool) throws {
+        // [Step] Parse the flags followed by a tag, and expect the tag and the chosen setting
+        guard case .find(let tags, let options) = try command(["find"] + flags + ["work"]) else {
+            Issue.record("expected .find")
+            return
+        }
+        #expect(tags == ["work"])
+        #expect(options.all == expected)
     }
 
     @Test("-d before find is still the directory")
@@ -257,12 +273,12 @@ struct ArgumentParserTests {
         // [Step] Expect the first `-d` to be the directory and the second to be depth-first
         let invocation = try parseArguments(["-d", "src", "find", "-d", "work"])
         #expect(invocation.directory == "src")
-        guard case .find(let tags, let order, _) = invocation.command else {
+        guard case .find(let tags, let options) = invocation.command else {
             Issue.record("expected .find")
             return
         }
         #expect(tags == ["work"])
-        #expect(order == .depthFirst)
+        #expect(options.order == .depthFirst)
     }
 
     @Test("find reports misplaced flags and unknown options")
@@ -271,6 +287,7 @@ struct ArgumentParserTests {
         #expect(usageError(["find", "work", "-b"]) == "find: -b must come before the tags (try 'roz find -b <tag>')")
         #expect(usageError(["find", "work", "--depth"]) == "find: --depth must come before the tags (try 'roz find --depth <tag>')")
         #expect(usageError(["find", "work", "-t"]) == "find: -t must come before the tags (try 'roz find -t <tag>')")
+        #expect(usageError(["find", "work", "-a"]) == "find: -a must come before the tags (try 'roz find -a <tag>')")
         #expect(usageError(["find", "-b=x", "work"]) == "-b: doesn't take a value")
         #expect(usageError(["find", "--dir", "x", "work"]) == "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
         #expect(usageError(["find", "-x"]) == "-x: unknown option")
