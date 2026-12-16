@@ -46,6 +46,9 @@ enum Command {
 
     /// `version` or `--version`: show the version number.
     case version
+
+    /// `find [-b | -d] <tag> [<tag> ...]`: search the whole tree for entries with every tag.
+    case find(tags: [String], order: SearchOrder)
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -130,7 +133,7 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = help-command | version-command | set-command | rm-command | tags-command | clear-command | list-command ;`
+/// `command = help-command | version-command | find-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if let first = arguments.first, helpNames.contains(first) {
@@ -142,6 +145,11 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     if let first = arguments.first, versionNames.contains(first) {
         try parseAlone(&arguments)
         return .version
+    }
+
+    // [Case] `find` starts a find command
+    if arguments.first == "find" {
+        return try parseFind(&arguments)
     }
 
     // [Case] `set` starts a set command
@@ -186,6 +194,53 @@ func parseAlone(_ arguments: inout ArraySlice<String>) throws {
     if !arguments.isEmpty {
         throw UsageError(message: "\(keyword): takes no arguments")
     }
+}
+
+/// The names of `find`'s breadth-first and depth-first flags.
+private let breadthFlagNames = ["-b", "--breadth"]
+private let depthFlagNames = ["-d", "--depth"]
+
+/// `find-command = "find" , { order-option } , tag , { tag } ;`
+/// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
+///
+/// The order flags come before the tags, and the last one wins. After `find`,
+/// `-d` means `--depth`; `--dir` is still an error. To filter by a tag named
+/// `find`, use `roz ls find`.
+func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `find` keyword
+    arguments.removeFirst()
+    var order = SearchOrder.depthFirst
+
+    // [Step] Read order flags until something else comes up, letting the last one win
+    while true {
+        if try parseFlag(&arguments, names: breadthFlagNames, takesValue: false) != nil {
+            // [Case] `-b`/`--breadth`: search breadth-first
+            order = .breadthFirst
+        } else if try parseFlag(&arguments, names: depthFlagNames, takesValue: false) != nil {
+            // [Case] `-d`/`--depth`: search depth-first
+            order = .depthFirst
+        } else {
+            // [Case] Anything else starts the tags
+            break
+        }
+    }
+
+    // [Step] Read every remaining argument as a tag
+    var tags: [String] = []
+    while let next = arguments.first {
+        // [Case] An order flag after a tag is out of place
+        if let name = splitFlag(next)?.name, (breadthFlagNames + depthFlagNames).contains(name) {
+            throw UsageError(message: "find: \(name) must come before the tags (try 'roz find \(name) <tag>')")
+        }
+        tags.append(try parseWord(&arguments))
+    }
+
+    // [Case] At least one tag is required, since no tags would print the whole tree
+    if tags.isEmpty {
+        throw UsageError(message: "find: no tags given (usage: roz find [-b | -d] <tag> [<tag> ...])")
+    }
+
+    return .find(tags: tags, order: order)
 }
 
 /// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
