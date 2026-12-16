@@ -5,7 +5,7 @@ Roz is a command-line tool for macOS, written in Swift, for working with Finder 
 Finder tags are a handy way to organize files, but they're mostly hidden from the command line. Roz brings them to the terminal: it lists files and folders together with their tags, searches a whole folder tree by tag, and adds and removes tags without opening Finder.
 
 ```
-$ roz
+$ roz -t
 budget.xlsx  Work, Urgent
 notes.txt    Personal
 Projects     Work
@@ -67,8 +67,8 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [<tag> ...]
-roz [-d <dir>] find [-b | -d] [<tag> ...]
+roz [-d <dir>] [ls] [-t | -T] [<tag> ...]
+roz [-d <dir>] find [-b | -d] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
 roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
@@ -91,12 +91,22 @@ Projects/roz/old-draft.md    Archive
 Projects/site/index.html     Work
 ```
 
-### `ls`: list entries and their tags
+### `ls`: list entries
 
-`roz ls` lists the entries in the current folder, in Finder's order, with their tags in a second column. `ls` is the default command, so plain `roz` does the same.
+`roz ls` lists the entries in the current folder, in Finder's order. `ls` is the default command, so plain `roz` does the same.
 
 ```
 $ roz
+budget.xlsx
+notes.txt
+Projects
+report.pdf
+```
+
+Add `-t` (or `--tags`) to show each entry's tags in a second column. `-T` (or `--no-tags`) shows just the names, which is the default. The flag goes before any tags, and if you give both, the last one wins.
+
+```
+$ roz -t
 budget.xlsx  Work, Urgent
 notes.txt    Personal
 Projects     Work
@@ -107,11 +117,11 @@ Give one or more tags to list only the entries that have every one of them:
 
 ```
 $ roz Work
-budget.xlsx  Work, Urgent
-Projects     Work
-report.pdf   Work, Urgent
+budget.xlsx
+Projects
+report.pdf
 
-$ roz ls work urgent
+$ roz ls -t work urgent
 budget.xlsx  Work, Urgent
 report.pdf   Work, Urgent
 ```
@@ -120,10 +130,21 @@ To filter by a tag with the same name as a command, such as `set` or `find`, wri
 
 ### `find`: search every folder below
 
-`roz find` searches the current folder and every folder inside it, and prints each match's path and tags.
+`roz find` searches the current folder and every folder inside it, and prints each match's path.
 
 ```
 $ roz find Work
+budget.xlsx
+Projects
+report.pdf
+Projects/roz/spec.md
+Projects/site/index.html
+```
+
+As with `ls`, `-t` (or `--tags`) adds each match's tags after its path, and `-T` (or `--no-tags`) shows just the paths, which is the default:
+
+```
+$ roz find -t Work
 budget.xlsx  Work, Urgent
 Projects  Work
 report.pdf  Work, Urgent
@@ -131,30 +152,30 @@ Projects/roz/spec.md  Work
 Projects/site/index.html  Work
 ```
 
-The search is breadth-first by default (`-b` or `--breadth`): everything one level down, then two levels down, and so on. Use `-d` or `--depth` for depth-first, which lists a folder's contents right after the folder. Both find the same entries. The flag goes right after `find`.
+The search is breadth-first by default (`-b` or `--breadth`): everything one level down, then two levels down, and so on. Use `-d` or `--depth` for depth-first, which lists a folder's contents right after the folder. Both find the same entries. The flags go right after `find`, before any tags, in any order; if you give two of the same kind, the last one wins.
 
 ```
 $ roz find -d Work
-budget.xlsx  Work, Urgent
-Projects  Work
-Projects/roz/spec.md  Work
-Projects/site/index.html  Work
-report.pdf  Work, Urgent
+budget.xlsx
+Projects
+Projects/roz/spec.md
+Projects/site/index.html
+report.pdf
 ```
 
 With no tags, `find` lists every entry in the tree:
 
 ```
 $ roz find
-budget.xlsx  Work, Urgent
-notes.txt  Personal
-Projects  Work
-report.pdf  Work, Urgent
+budget.xlsx
+notes.txt
+Projects
+report.pdf
 Projects/roz
 Projects/site
-Projects/roz/old-draft.md  Archive
-Projects/roz/spec.md  Work
-Projects/site/index.html  Work
+Projects/roz/old-draft.md
+Projects/roz/spec.md
+Projects/site/index.html
 ```
 
 `find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
@@ -176,7 +197,7 @@ Personal  1
 
 ```
 $ roz set notes.txt -- Ideas
-$ roz ls Personal
+$ roz ls -t Personal
 notes.txt  Personal, Ideas
 
 $ roz set report.pdf budget.xlsx -- Q3 "Needs review"
@@ -190,7 +211,7 @@ A tag that Finder already knows, such as `Red` or `Blue`, gets Finder's color fo
 
 ```
 $ roz rm budget.xlsx -- urgent
-$ roz ls Work
+$ roz ls -t Work
 budget.xlsx  Work
 Projects     Work
 report.pdf   Work, Urgent
@@ -202,7 +223,7 @@ report.pdf   Work, Urgent
 
 ```
 $ roz clear notes.txt
-$ roz ls
+$ roz ls -t
 budget.xlsx  Work
 notes.txt
 Projects     Work
@@ -215,8 +236,8 @@ report.pdf   Work, Urgent
 
 ```
 $ roz -d Projects find Work
-roz/spec.md  Work
-site/index.html  Work
+roz/spec.md
+site/index.html
 
 $ roz -d ~/Downloads set invoice.pdf -- Receipts
 ```
