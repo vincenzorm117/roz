@@ -48,6 +48,12 @@ pub enum Command {
         options: ListOptions,
     },
 
+    /// `set <file> [<file> ...] -- <tag> [<tag> ...]`: add the tags to the files.
+    Set {
+        tags: Vec<String>,
+        files: Vec<String>,
+    },
+
     /// `tags`: list every tag in use, with counts.
     Tags,
 
@@ -119,7 +125,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | tags-command | list-command ;`
+/// `command = help-command | version-command | set-command | tags-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -137,6 +143,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     {
         parse_alone(arguments)?;
         return Ok(Command::Version);
+    }
+
+    // [Case] `set` starts a set command
+    if arguments.first().is_some_and(|first| first == "set") {
+        return parse_set(arguments);
     }
 
     // [Case] `tags` starts a tags command
@@ -168,6 +179,78 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
     }
 
     Ok(())
+}
+
+/// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
+///
+/// To filter by a tag named `set`, use `roz ls set`.
+pub fn parse_set(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    let (files, tags) = parse_files_then_tags(arguments, "set")?;
+    Ok(Command::Set { tags, files })
+}
+
+/// `command , file-word , { file-word } , "--" , tag-arg , { tag-arg }`: the
+/// shape of `set`. Files come before `--` and tags after it. A file before
+/// `--` can't start with `-`, since that would be an option (`./-notes.txt`
+/// reaches one that does). A tag after `--` can.
+pub fn parse_files_then_tags(
+    arguments: &mut Arguments,
+    command: &str,
+) -> Result<(Vec<String>, Vec<String>), UsageError> {
+    // [Step] Consume the command keyword
+    *arguments = &arguments[1..];
+    let usage = format!("usage: roz {command} <file> [<file> ...] -- <tag> [<tag> ...]");
+
+    // [Step] Read files up to the `--` separator
+    let mut files = Vec::new();
+    while arguments.first().is_some_and(|next| next != "--") {
+        files.push(parse_word(arguments)?);
+    }
+
+    // [Case] At least one file is required
+    if files.is_empty() {
+        return Err(UsageError::new(format!(
+            "{command}: no files given ({usage})"
+        )));
+    }
+
+    // [Case] The `--` separator is required, so a tag is never mistaken for a file
+    if pop_first(arguments).as_deref() != Some("--") {
+        return Err(UsageError::new(format!(
+            "{command}: missing '--' between files and tags (try 'roz {command} {} -- <tag>')",
+            files[0]
+        )));
+    }
+
+    // [Step] Read every remaining argument as a tag, even one starting with `-`
+    let tags = parse_remaining(arguments)?;
+
+    // [Case] At least one tag is required
+    if tags.is_empty() {
+        return Err(UsageError::new(format!(
+            "{command}: no tags given ({usage})"
+        )));
+    }
+
+    Ok((files, tags))
+}
+
+/// Reads every remaining argument as is: the tags after `--` in `set`.
+///
+/// Each is `? any non-empty argument ? ;`. Unlike a word, it can start with
+/// `-`, since nothing after `--` is an option.
+pub fn parse_remaining(arguments: &mut Arguments) -> Result<Vec<String>, UsageError> {
+    // [Step] Read arguments until they run out
+    let mut values = Vec::new();
+    while let Some(value) = pop_first(arguments) {
+        // [Case] An empty argument is neither a file nor a tag
+        if value.is_empty() {
+            return Err(UsageError::new("empty argument"));
+        }
+        values.push(value);
+    }
+
+    Ok(values)
 }
 
 /// `tags-command = "tags" ;`

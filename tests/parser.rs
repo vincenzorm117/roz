@@ -340,3 +340,49 @@ fn tags_takes_no_arguments() {
         Some("-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
     );
 }
+
+// set and rm
+
+#[test]
+fn set_reads_files_before_the_separator_and_tags_after_it() {
+    // [Step] Parse `set`, and expect the tag starting with - to be read as a tag
+    assert_eq!(
+        command(&["set", "a.txt", "b.txt", "--", "work", "-odd"]),
+        Command::Set {
+            files: vec!["a.txt".into(), "b.txt".into()],
+            tags: vec!["work".into(), "-odd".into()],
+        }
+    );
+}
+
+/// Checks that `name` (`set` or `rm`) needs files, a `--`, and tags.
+fn check_files_then_tags_errors(name: &str) {
+    // [Step] Expect each missing piece, an option as a file, and an empty tag to be usage errors
+    let usage = format!("usage: roz {name} <file> [<file> ...] -- <tag> [<tag> ...]");
+    let no_files = format!("{name}: no files given ({usage})");
+    assert_eq!(usage_error(&[name]), Some(no_files.clone()));
+    assert_eq!(usage_error(&[name, "--", "work"]), Some(no_files));
+    assert_eq!(
+        usage_error(&[name, "a.txt"]),
+        Some(format!(
+            "{name}: missing '--' between files and tags (try 'roz {name} a.txt -- <tag>')"
+        ))
+    );
+    assert_eq!(
+        usage_error(&[name, "a.txt", "--"]),
+        Some(format!("{name}: no tags given ({usage})"))
+    );
+    assert_eq!(
+        usage_error(&[name, "-notes.txt", "--", "work"]).as_deref(),
+        Some("-notes.txt: unknown option")
+    );
+    assert_eq!(
+        usage_error(&[name, "a.txt", "--", ""]).as_deref(),
+        Some("empty argument")
+    );
+}
+
+#[test]
+fn set_needs_files_a_separator_and_tags() {
+    check_files_then_tags_errors("set");
+}
