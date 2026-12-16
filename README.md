@@ -67,7 +67,7 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [-a] [-p] [-t | -T] [<tag> ...]
+roz [-d <dir>] [ls] [-a] [-p] [-r] [-t | -T] [<tag> ...]
 roz [-d <dir>] find [-b | -d] [-a] [-p] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
@@ -135,6 +135,16 @@ budget.xlsx
 notes.txt
 Projects
 report.pdf
+```
+
+Add `-r` (or `--reverse`) to list in reverse order:
+
+```
+$ roz -r
+report.pdf
+Projects
+notes.txt
+budget.xlsx
 ```
 
 Add `-p` (or `--slash`) to put a `/` after folder names, as `ls -p` does. Packages such as `.app` bundles count as folders; symlinks don't.

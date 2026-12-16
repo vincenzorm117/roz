@@ -105,6 +105,21 @@ struct ListCommandTests {
         #expect(try sandbox.roz("-p", "-t", "work").lines == ["a.txt  work", "Docs/  work, old", "link   work, old"])
     }
 
+    @Test("-r reverses Finder's order, after filtering")
+    func reverse() throws {
+        // [Step] Make entries whose Finder order differs from plain string order
+        let sandbox = try Sandbox()
+        try sandbox.file("file10.txt", tags: ["work"])
+        try sandbox.file("file2.txt", tags: ["work"])
+        try sandbox.file("file1.txt")
+
+        // [Step] Expect -r and --reverse to list them last to first, and a filter to apply first
+        for flag in ["-r", "--reverse"] {
+            #expect(try sandbox.roz(flag).lines == ["file10.txt", "file2.txt", "file1.txt"], "flag: \(flag)")
+        }
+        #expect(try sandbox.roz("ls", "-r", "-t", "work").lines == ["file10.txt  work", "file2.txt   work"])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output
