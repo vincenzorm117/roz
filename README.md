@@ -67,7 +67,7 @@ $ roz version
 ## Usage
 
 ```
-roz [-d <dir>] [ls] [-a] [-t | -T] [<tag> ...]
+roz [-d <dir>] [ls] [-a] [-p] [-t | -T] [<tag> ...]
 roz [-d <dir>] find [-b | -d] [-a] [-t | -T] [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
@@ -135,6 +135,16 @@ budget.xlsx
 notes.txt
 Projects
 report.pdf
+```
+
+Add `-p` (or `--slash`) to put a `/` after folder names, as `ls -p` does. Packages such as `.app` bundles count as folders; symlinks don't.
+
+```
+$ roz -p -t
+budget.xlsx  Work, Urgent
+notes.txt    Personal
+Projects/    Work
+report.pdf   Work, Urgent
 ```
 
 To filter by a tag with the same name as a command, such as `set` or `find`, write `ls` out: `roz ls set`.

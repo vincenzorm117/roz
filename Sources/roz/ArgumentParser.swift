@@ -60,6 +60,9 @@ struct ListOptions: Equatable {
 
     /// `-a`/`--all`: include hidden entries.
     var all = false
+
+    /// `-p`/`--slash`: add `/` after each folder's name.
+    var slash = false
 }
 
 /// How `roz find` searches and prints, as set by its flags.
@@ -230,8 +233,11 @@ private let noTagsFlagNames = ["-T", "--no-tags"]
 /// The names of the `-a`/`--all` flag, which includes hidden entries.
 private let allFlagNames = ["-a", "--all"]
 
+/// The names of the `-p`/`--slash` flag, which adds `/` after folder names.
+private let slashFlagNames = ["-p", "--slash"]
+
 /// Every flag `ls` takes, so one after a tag can be reported as out of place.
-private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames
+private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
 
 /// Every flag `find` takes, so one after a tag can be reported as out of place.
 private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames
@@ -404,12 +410,12 @@ func parseRemaining(_ arguments: inout ArraySlice<String>) throws -> [String] {
 }
 
 /// `list-command = [ "ls" ] , { list-option } , { tag } ;`
-/// `list-option = tags-option | "-a" | "--all" ;`
+/// `list-option = tags-option | "-a" | "--all" | "-p" | "--slash" ;`
 ///
 /// The `ls` keyword is optional: `roz [<option> ...] [<tag> ...]` is shorthand
 /// for `roz ls [<option> ...] [<tag> ...]`. Tags are hidden unless
-/// `-t`/`--tags` is given, and hidden entries are skipped unless `-a`/`--all`
-/// is. The flags come before the tags, in any order; of `-t` and `-T`, the last
+/// `-t`/`--tags` is given, hidden entries are skipped unless `-a`/`--all` is,
+/// and folders get a `/` after their name with `-p`/`--slash`. The flags come before the tags, in any order; of `-t` and `-T`, the last
 /// one wins. To filter by a tag named `ls`, use `roz ls ls`.
 func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] If the `ls` keyword was given, consume it
@@ -426,6 +432,9 @@ func parseList(_ arguments: inout ArraySlice<String>) throws -> Command {
         } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
             // [Case] `-a`/`--all`: include hidden entries
             options.all = true
+        } else if try parseFlag(&arguments, names: slashFlagNames, takesValue: false) != nil {
+            // [Case] `-p`/`--slash`: add `/` after folder names
+            options.slash = true
         } else {
             // [Case] Anything else starts the tags
             break

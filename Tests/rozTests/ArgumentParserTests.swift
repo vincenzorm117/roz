@@ -104,6 +104,24 @@ struct ArgumentParserTests {
         }
     }
 
+    @Test("ls's -p adds slashes, in either spelling, mixed with the other flags", arguments: [
+        ([String](), false),
+        (["-p"], true),
+        (["--slash"], true),
+        (["-a", "-p", "-t"], true),
+    ])
+    func listSlashFlag(flags: [String], expected: Bool) throws {
+        // [Step] Parse the flags with and without the `ls` keyword, and expect the tag and the chosen setting
+        for arguments in [flags + ["work"], ["ls"] + flags + ["work"]] {
+            guard case .list(let tags, let options) = try command(arguments) else {
+                Issue.record("expected .list")
+                return
+            }
+            #expect(tags == ["work"])
+            #expect(options.slash == expected, "arguments: \(arguments)")
+        }
+    }
+
     @Test("ls rejects options and empty tags")
     func listErrors() {
         // [Step] Expect an option, an empty tag, and a late -d to be usage errors
@@ -116,6 +134,7 @@ struct ArgumentParserTests {
         #expect(usageError(["-t=x"]) == "-t: doesn't take a value")
         #expect(usageError(["work", "--all"]) == "ls: --all must come before the tags (try 'roz ls --all <tag>')")
         #expect(usageError(["-a=x"]) == "-a: doesn't take a value")
+        #expect(usageError(["work", "-p"]) == "ls: -p must come before the tags (try 'roz ls -p <tag>')")
     }
 
     // MARK: -d / --dir
