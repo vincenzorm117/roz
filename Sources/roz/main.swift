@@ -26,6 +26,9 @@ case .list(let tags):
 case .set(let tags, let files):
     // [Case] `set`: add the given tags to the given files
     exit(runSet(tags: tags, files: files))
+case .remove(let tags, let files):
+    // [Case] `rm`: remove the given tags from the given files
+    exit(runRemove(tags: tags, files: files))
 case .tags:
     // [Case] `tags`: list every tag in use, with counts
     exit(runTags())
