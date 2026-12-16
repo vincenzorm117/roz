@@ -75,6 +75,9 @@ struct FindOptions: Equatable {
 
     /// `-a`/`--all`: include hidden entries, and search inside hidden folders.
     var all = false
+
+    /// `-p`/`--slash`: add `/` after each folder's path.
+    var slash = false
 }
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
@@ -240,10 +243,10 @@ private let slashFlagNames = ["-p", "--slash"]
 private let listFlagNames = tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
 
 /// Every flag `find` takes, so one after a tag can be reported as out of place.
-private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames
+private let findFlagNames = breadthFlagNames + depthFlagNames + tagsFlagNames + noTagsFlagNames + allFlagNames + slashFlagNames
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option | "-a" | "--all" ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
 /// With no tags, every entry matches. The search is breadth-first, tags are
@@ -269,6 +272,9 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
         } else if try parseFlag(&arguments, names: allFlagNames, takesValue: false) != nil {
             // [Case] `-a`/`--all`: include hidden entries and search hidden folders
             options.all = true
+        } else if try parseFlag(&arguments, names: slashFlagNames, takesValue: false) != nil {
+            // [Case] `-p`/`--slash`: add `/` after folder paths
+            options.slash = true
         } else {
             // [Case] Anything else starts the tags
             break

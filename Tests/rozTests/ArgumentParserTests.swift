@@ -287,6 +287,22 @@ struct ArgumentParserTests {
         #expect(options.all == expected)
     }
 
+    @Test("find's -p adds slashes, in either spelling, mixed with the other flags", arguments: [
+        ([String](), false),
+        (["-p"], true),
+        (["--slash"], true),
+        (["-d", "-p", "-a"], true),
+    ])
+    func findSlashFlag(flags: [String], expected: Bool) throws {
+        // [Step] Parse the flags followed by a tag, and expect the tag and the chosen setting
+        guard case .find(let tags, let options) = try command(["find"] + flags + ["work"]) else {
+            Issue.record("expected .find")
+            return
+        }
+        #expect(tags == ["work"])
+        #expect(options.slash == expected)
+    }
+
     @Test("-d before find is still the directory")
     func findWithDirectory() throws {
         // [Step] Expect the first `-d` to be the directory and the second to be depth-first
@@ -307,6 +323,7 @@ struct ArgumentParserTests {
         #expect(usageError(["find", "work", "--depth"]) == "find: --depth must come before the tags (try 'roz find --depth <tag>')")
         #expect(usageError(["find", "work", "-t"]) == "find: -t must come before the tags (try 'roz find -t <tag>')")
         #expect(usageError(["find", "work", "-a"]) == "find: -a must come before the tags (try 'roz find -a <tag>')")
+        #expect(usageError(["find", "work", "--slash"]) == "find: --slash must come before the tags (try 'roz find --slash <tag>')")
         #expect(usageError(["find", "-b=x", "work"]) == "-b: doesn't take a value")
         #expect(usageError(["find", "--dir", "x", "work"]) == "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
         #expect(usageError(["find", "-x"]) == "-x: unknown option")
