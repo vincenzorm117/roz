@@ -5,6 +5,7 @@ use roz::directory::enter_directory;
 use roz::help::run_help;
 use roz::list::run_list;
 use roz::output::print_error;
+use roz::remove::run_remove;
 use roz::set::run_set;
 use roz::tags::run_tags;
 use roz::version::run_version;
@@ -47,6 +48,8 @@ fn main() {
         Command::List { tags, options } => run_list(tags, options),
         // [Case] `set`: add the given tags to the given files
         Command::Set { tags, files } => run_set(tags, files),
+        // [Case] `rm`: remove the given tags from the given files
+        Command::Remove { tags, files } => run_remove(tags, files),
         // [Case] `tags`: list every tag in use, with counts
         Command::Tags => run_tags(),
         // [Case] Already run above, before entering the directory

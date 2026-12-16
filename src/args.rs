@@ -54,6 +54,12 @@ pub enum Command {
         files: Vec<String>,
     },
 
+    /// `rm <file> [<file> ...] -- <tag> [<tag> ...]`: remove the tags from the files.
+    Remove {
+        tags: Vec<String>,
+        files: Vec<String>,
+    },
+
     /// `tags`: list every tag in use, with counts.
     Tags,
 
@@ -125,7 +131,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | set-command | tags-command | list-command ;`
+/// `command = help-command | version-command | set-command | rm-command | tags-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -148,6 +154,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `set` starts a set command
     if arguments.first().is_some_and(|first| first == "set") {
         return parse_set(arguments);
+    }
+
+    // [Case] `rm` starts an rm command
+    if arguments.first().is_some_and(|first| first == "rm") {
+        return parse_remove(arguments);
     }
 
     // [Case] `tags` starts a tags command
@@ -189,8 +200,16 @@ pub fn parse_set(arguments: &mut Arguments) -> Result<Command, UsageError> {
     Ok(Command::Set { tags, files })
 }
 
+/// `rm-command = "rm" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
+///
+/// To filter by a tag named `rm`, use `roz ls rm`.
+pub fn parse_remove(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    let (files, tags) = parse_files_then_tags(arguments, "rm")?;
+    Ok(Command::Remove { tags, files })
+}
+
 /// `command , file-word , { file-word } , "--" , tag-arg , { tag-arg }`: the
-/// shape of `set`. Files come before `--` and tags after it. A file before
+/// shape shared by `set` and `rm`. Files come before `--` and tags after it. A file before
 /// `--` can't start with `-`, since that would be an option (`./-notes.txt`
 /// reaches one that does). A tag after `--` can.
 pub fn parse_files_then_tags(
@@ -235,7 +254,7 @@ pub fn parse_files_then_tags(
     Ok((files, tags))
 }
 
-/// Reads every remaining argument as is: the tags after `--` in `set`.
+/// Reads every remaining argument as is: the tags after `--` in `set` and `rm`.
 ///
 /// Each is `? any non-empty argument ? ;`. Unlike a word, it can start with
 /// `-`, since nothing after `--` is an option.

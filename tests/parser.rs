@@ -386,3 +386,20 @@ fn check_files_then_tags_errors(name: &str) {
 fn set_needs_files_a_separator_and_tags() {
     check_files_then_tags_errors("set");
 }
+
+#[test]
+fn rm_reads_files_before_the_separator_and_tags_after_it() {
+    // [Step] Parse `rm`, and expect a second -- to be read as a tag
+    assert_eq!(
+        command(&["rm", "a.txt", "--", "work", "--", "urgent"]),
+        Command::Remove {
+            files: vec!["a.txt".into()],
+            tags: vec!["work".into(), "--".into(), "urgent".into()],
+        }
+    );
+}
+
+#[test]
+fn rm_needs_files_a_separator_and_tags() {
+    check_files_then_tags_errors("rm");
+}
