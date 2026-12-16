@@ -33,6 +33,9 @@ if !enterDirectory(invocation) {
 
 // [Step] Run the parsed command
 switch invocation.command {
+case .find(let tags, let order):
+    // [Case] `find`: search the whole tree for entries with every given tag
+    exit(runFind(tags: tags, order: order))
 case .list(let tags):
     // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
     exit(runList(tags: tags))
