@@ -47,6 +47,11 @@ jobs:
             exit 1
           }
 
+      # The tests run the native build, so run them once, on the arm64 runner
+      - name: Test
+        if: matrix.arch == 'arm64'
+        run: swift test
+
       - name: Build
         run: swift build -c release --arch "$ARCH"
 

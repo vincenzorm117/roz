@@ -5,6 +5,7 @@ let package = Package(
     name: "roz",
     platforms: [.macOS(.v13)],
     targets: [
-        .executableTarget(name: "roz")
+        .executableTarget(name: "roz"),
+        .testTarget(name: "rozTests", dependencies: ["roz"])
     ]
 )
