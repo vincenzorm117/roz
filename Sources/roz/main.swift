@@ -13,14 +13,14 @@ do {
     exit(2)
 }
 
-// [Step] Run `help` and `--version` before entering the directory, since they accept `-d` but ignore it
+// [Step] Run `help` and the version commands before entering the directory, since they accept `-d` but ignore it
 switch invocation.command {
 case .help:
     // [Case] `help`, `-h` or `--help`: print the help text
     exit(runHelp())
-case .version:
-    // [Case] `--version`: print the version
-    exit(runVersion())
+case .version(let numberOnly):
+    // [Case] `--version` or `version`: print the version
+    exit(runVersion(numberOnly: numberOnly))
 default:
     // [Case] Any other command runs in the `-d` directory, below
     break

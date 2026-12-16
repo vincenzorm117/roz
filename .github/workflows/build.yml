@@ -84,6 +84,13 @@ jobs:
             exit 1
           fi
 
+          # `roz version` prints just the version number
+          output="$(arch "-$ARCH" "$BIN" version)"
+          if [ "$output" != "$VERSION" ]; then
+            echo "::error::expected '$VERSION', got: $output"
+            exit 1
+          fi
+
       - name: Package
         run: |
           name="roz-${VERSION}-macos-${ARCH}.tar.gz"
