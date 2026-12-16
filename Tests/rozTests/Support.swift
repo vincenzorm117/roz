@@ -14,11 +14,26 @@ struct RunResult {
     }
 }
 
-/// The `roz` binary SwiftPM built next to the test bundle.
+/// The `roz` binary SwiftPM built in the same build folder as these tests.
 let rozBinary: URL = {
-    // [Step] Find the loaded `.xctest` bundle, which sits in the same build folder as `roz`
-    let bundle = Bundle.allBundles.first { $0.bundlePath.hasSuffix(".xctest") } ?? Bundle.main
-    return bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("roz")
+    // [Step] Find the file this test code was loaded from, such as `.build/debug/rozPackageTests.xctest/Contents/MacOS/rozPackageTests`
+    var info = Dl_info()
+    var folder = dladdr(#dsohandle, &info) != 0 && info.dli_fname != nil
+        ? URL(fileURLWithPath: String(cString: info.dli_fname)).deletingLastPathComponent()
+        : URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+
+    // [Step] Walk up from there until a folder holds the `roz` executable
+    while folder.path != "/" {
+        let candidate = folder.appendingPathComponent("roz")
+        // [Case] Found it: this is the build folder
+        if FileManager.default.isExecutableFile(atPath: candidate.path) {
+            return candidate
+        }
+        folder.deleteLastPathComponent()
+    }
+
+    // [Case] Not found: point at where it should be, so the error names a useful path
+    return URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".build/debug/roz")
 }()
 
 /// Runs `roz` with `arguments` in the folder `directory`, and collects what it printed.
