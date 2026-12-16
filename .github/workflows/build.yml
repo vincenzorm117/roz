@@ -95,7 +95,9 @@ jobs:
         run: |
           name="roz-${VERSION}-macos-${ARCH}.tar.gz"
           mkdir -p dist
-          tar -czf "dist/$name" -C "$(dirname "$BIN")" roz
+          # The binary, and the zsh completion the Homebrew formula installs
+          tar -czf "dist/$name" -C "$(dirname "$BIN")" roz -C "$GITHUB_WORKSPACE/completions" _roz
+          tar -tzf "dist/$name"
           (cd dist && shasum -a 256 "$name" > "$name.sha256")
           ls -l dist
 

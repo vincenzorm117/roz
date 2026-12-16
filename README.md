@@ -77,6 +77,24 @@ $ roz version
 1.0.0
 ```
 
+### zsh completion
+
+Roz comes with a zsh completion, [`completions/_roz`](completions/_roz). Press Tab to complete commands, flags (type `-` first), file names for `set`, `rm` and `clear`, and the tag names in use in the folder Roz will work in:
+
+```
+% roz set notes.txt -- <Tab>
+Needs\ review  Personal  Urgent  Work
+```
+
+Homebrew installs it for you (from the release after v1.0.0 on); start a new shell to pick it up. Otherwise, put `_roz` in a folder on your `$fpath` before `compinit` runs in your `~/.zshrc`:
+
+```sh
+mkdir -p ~/.zsh/completions
+cp completions/_roz ~/.zsh/completions/
+# in ~/.zshrc, before compinit:
+fpath=(~/.zsh/completions $fpath)
+```
+
 ## Usage
 
 ```
