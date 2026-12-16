@@ -1,7 +1,7 @@
 import Foundation
 
-/// An entry of the working directory: its name, its Finder tag names, and
-/// whether it's a folder.
+/// An entry of the working directory: its name, its Finder tag names, whether
+/// it's a folder, and its size.
 struct TaggedEntry {
     let name: String
     let tags: [String]
@@ -9,6 +9,9 @@ struct TaggedEntry {
     /// Whether the entry is a folder (packages such as `.app` included). A
     /// symlink isn't, even when it points to a folder, as with `ls -p`.
     let isFolder: Bool
+
+    /// The entry's size in bytes, for `-S`. A folder's is 0: its contents aren't added up.
+    let size: Int
 }
 
 /// The resource values read for every entry, prefetched with the listing.
@@ -16,6 +19,7 @@ private let entryKeys: [URLResourceKey] = [
     .tagNamesKey, // Finder tag names, to filter and print by
     .isDirectoryKey, // Whether the entry is a folder, for `-p`
     .isSymbolicLinkKey, // Whether the entry is a symlink, which `-p` doesn't mark as a folder
+    .fileSizeKey, // The entry's size in bytes, for `-S`
 ]
 
 /// Reads the working directory's entries and their tags, skipping hidden ones
@@ -42,12 +46,13 @@ func readTaggedEntries(for command: String, includeHidden: Bool = false) -> (ent
     var entries: [TaggedEntry] = []
     var failed = false
 
-    // [Step] Read each entry's tag names and kind; an entry with no tags gets an empty list
+    // [Step] Read each entry's tag names, kind and size; an entry with no tags gets an empty list
     for url in urls {
         do {
             let values = try url.resourceValues(forKeys: Set(entryKeys))
             let isFolder = values.isDirectory == true && values.isSymbolicLink != true
-            entries.append(TaggedEntry(name: url.lastPathComponent, tags: values.tagNames ?? [], isFolder: isFolder))
+            let size = isFolder ? 0 : values.fileSize ?? 0
+            entries.append(TaggedEntry(name: url.lastPathComponent, tags: values.tagNames ?? [], isFolder: isFolder, size: size))
         } catch {
             // [Case] If the entry's tags can't be read, report it, remember the failure, and move on
             printError("\(command): \(url.lastPathComponent): \(error.localizedDescription)")

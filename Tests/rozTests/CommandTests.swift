@@ -120,6 +120,25 @@ struct ListCommandTests {
         #expect(try sandbox.roz("ls", "-r", "-t", "work").lines == ["file10.txt  work", "file2.txt   work"])
     }
 
+    @Test("-S sorts largest first, folders as 0 and ties by name, and -r reverses that")
+    func size() throws {
+        // [Step] Make files of different sizes, two of the same size, and a folder with a big file inside
+        let sandbox = try Sandbox()
+        for (name, bytes) in [("small", 10), ("big", 1000), ("mid-b", 100), ("mid-a", 100)] {
+            FileManager.default.createFile(atPath: sandbox.at(name).path, contents: Data(count: bytes))
+        }
+        try sandbox.folder("Folder")
+        FileManager.default.createFile(atPath: sandbox.at("Folder/huge").path, contents: Data(count: 5000))
+
+        // [Step] Expect -S and --size to sort largest first, with the folder last and equal sizes in Finder's order
+        for flag in ["-S", "--size"] {
+            #expect(try sandbox.roz(flag).lines == ["big", "mid-a", "mid-b", "small", "Folder"], "flag: \(flag)")
+        }
+
+        // [Step] Expect -r with -S to list smallest first
+        #expect(try sandbox.roz("-S", "-r").lines == ["Folder", "small", "mid-b", "mid-a", "big"])
+    }
+
     @Test("Empty folder prints nothing")
     func empty() throws {
         // [Step] List an empty folder, and expect success with no output
@@ -483,6 +502,32 @@ struct FindCommandTests {
 
         // [Step] Expect the slash to come before the tags
         #expect(try sandbox.roz("find", "-p", "-t", "work").lines.first == "a/  work")
+    }
+
+    @Test("-S prints every match sorted by size across levels, with ties in the walk's order")
+    func size() throws {
+        // [Step] Make tagged files of different sizes at several depths, two of the same size, and a tagged folder
+        let sandbox = try Sandbox()
+        try sandbox.folder("a/deep", tags: ["work"])
+        for (path, bytes) in [("top.txt", 10), ("a/big.txt", 1000), ("a/deep/mid.txt", 100), ("same.txt", 100)] {
+            FileManager.default.createFile(atPath: sandbox.at(path).path, contents: Data(count: bytes))
+            try setTags(["work"], on: sandbox.at(path))
+        }
+
+        // [Step] Expect -S and --size to list largest first, the folder last, and equal sizes in breadth-first order
+        for flag in ["-S", "--size"] {
+            #expect(try runRoz(["find", flag, "work"], in: sandbox.url).lines == [
+                "a/big.txt",
+                "same.txt",
+                "a/deep/mid.txt",
+                "top.txt",
+                "a/deep",
+            ], "flag: \(flag)")
+        }
+
+        // [Step] Expect ties to follow the depth-first order with -d, and -t to still show the tags
+        #expect(try sandbox.roz("find", "-S", "-d", "work").lines.prefix(3) == ["a/big.txt", "a/deep/mid.txt", "same.txt"])
+        #expect(try sandbox.roz("find", "-S", "-t", "work").lines.first == "a/big.txt  work")
     }
 
     @Test("Doesn't follow symlinked folders or enter packages")
