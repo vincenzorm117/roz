@@ -2,12 +2,258 @@
 
 Roz is a command-line tool for macOS, written in Swift, for working with Finder tags from the terminal.
 
-Finder tags are a handy way to organize files, but they're mostly hidden from the command line. Roz brings them to the terminal: it lists files and folders together with their tags, and lets you add and remove tags without opening Finder.
+Finder tags are a handy way to organize files, but they're mostly hidden from the command line. Roz brings them to the terminal: it lists files and folders together with their tags, searches a whole folder tree by tag, and adds and removes tags without opening Finder.
 
-## Status
-
-Early development. Nothing is ready to use yet.
+```
+$ roz
+budget.xlsx  Work, Urgent
+notes.txt    Personal
+Projects     Work
+report.pdf   Work, Urgent
+```
 
 ## Requirements
 
-- macOS
+- macOS 13 (Ventura) or later, on Apple silicon or Intel.
+- To build from source: Xcode 16 or later, or the matching Command Line Tools (Swift 6).
+
+## Install
+
+### From a release
+
+Each release has a prebuilt binary for Apple silicon (`arm64`) and Intel (`x86_64`), with a SHA-256 checksum. The repository is private, so download with the [GitHub CLI](https://cli.github.com) while signed in to an account that can see it:
+
+```sh
+# Pick your Mac's architecture: arm64 (Apple silicon) or x86_64 (Intel)
+arch=$(uname -m)
+
+# Download the archive and its checksum, and check them
+gh release download v1.0.0 -R vincenzorm117/roz -p "roz-1.0.0-macos-${arch}.tar.gz*"
+shasum -a 256 -c "roz-1.0.0-macos-${arch}.tar.gz.sha256"
+
+# Unpack it and put roz on your PATH
+tar -xzf "roz-1.0.0-macos-${arch}.tar.gz"
+sudo mkdir -p /usr/local/bin
+sudo install -m 755 roz /usr/local/bin/roz
+```
+
+To install without `sudo`, put it in a folder you own that's on your `PATH`, for example `install -m 755 roz ~/.local/bin/roz`.
+
+If you download the archive in a web browser instead, macOS marks it as downloaded from the internet and may refuse to run `roz`. Clear that mark once after unpacking:
+
+```sh
+xattr -d com.apple.quarantine roz
+```
+
+### From source
+
+```sh
+git clone https://github.com/vincenzorm117/roz.git
+cd roz
+swift build -c release
+sudo mkdir -p /usr/local/bin
+sudo install -m 755 .build/release/roz /usr/local/bin/roz
+```
+
+A build from source reports its version as `dev`.
+
+### Check it works
+
+```sh
+$ roz version
+1.0.0
+```
+
+## Usage
+
+```
+roz [-d <dir>] [ls] [<tag> ...]
+roz [-d <dir>] find [-b | -d] [<tag> ...]
+roz [-d <dir>] tags
+roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
+roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
+roz [-d <dir>] clear <file> [<file> ...]
+roz help | -h | --help
+roz version | --version
+```
+
+Tags match without regard to case, as in Finder: `work`, `Work` and `WORK` are the same tag. Hidden files and folders are skipped.
+
+The examples below all run in this folder:
+
+```
+budget.xlsx                  Work, Urgent
+notes.txt                    Personal
+report.pdf                   Work, Urgent
+Projects/                    Work
+Projects/roz/spec.md         Work
+Projects/roz/old-draft.md    Archive
+Projects/site/index.html     Work
+```
+
+### `ls`: list entries and their tags
+
+`roz ls` lists the entries in the current folder, in Finder's order, with their tags in a second column. `ls` is the default command, so plain `roz` does the same.
+
+```
+$ roz
+budget.xlsx  Work, Urgent
+notes.txt    Personal
+Projects     Work
+report.pdf   Work, Urgent
+```
+
+Give one or more tags to list only the entries that have every one of them:
+
+```
+$ roz Work
+budget.xlsx  Work, Urgent
+Projects     Work
+report.pdf   Work, Urgent
+
+$ roz ls work urgent
+budget.xlsx  Work, Urgent
+report.pdf   Work, Urgent
+```
+
+To filter by a tag with the same name as a command, such as `set` or `find`, write `ls` out: `roz ls set`.
+
+### `find`: search every folder below
+
+`roz find` searches the current folder and every folder inside it, and prints each match's path and tags.
+
+```
+$ roz find Work
+budget.xlsx  Work, Urgent
+Projects  Work
+report.pdf  Work, Urgent
+Projects/roz/spec.md  Work
+Projects/site/index.html  Work
+```
+
+The search is breadth-first by default (`-b` or `--breadth`): everything one level down, then two levels down, and so on. Use `-d` or `--depth` for depth-first, which lists a folder's contents right after the folder. Both find the same entries. The flag goes right after `find`.
+
+```
+$ roz find -d Work
+budget.xlsx  Work, Urgent
+Projects  Work
+Projects/roz/spec.md  Work
+Projects/site/index.html  Work
+report.pdf  Work, Urgent
+```
+
+With no tags, `find` lists every entry in the tree:
+
+```
+$ roz find
+budget.xlsx  Work, Urgent
+notes.txt  Personal
+Projects  Work
+report.pdf  Work, Urgent
+Projects/roz
+Projects/site
+Projects/roz/old-draft.md  Archive
+Projects/roz/spec.md  Work
+Projects/site/index.html  Work
+```
+
+`find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
+
+### `tags`: list every tag in use
+
+`roz tags` lists each tag used in the current folder, with how many entries have it, most-used first. It doesn't look inside subfolders.
+
+```
+$ roz tags
+Work      3
+Urgent    2
+Personal  1
+```
+
+### `set`: add tags
+
+`roz set` adds tags to one or more files or folders. List the files, then `--`, then the tags. Tags a file already has are left alone, and its other tags are kept.
+
+```
+$ roz set notes.txt -- Ideas
+$ roz ls Personal
+notes.txt  Personal, Ideas
+
+$ roz set report.pdf budget.xlsx -- Q3 "Needs review"
+```
+
+A tag that Finder already knows, such as `Red` or `Blue`, gets Finder's color for it.
+
+### `rm`: remove tags
+
+`roz rm` removes tags from one or more files or folders, in the same order as `set`: files, then `--`, then tags. Tags a file doesn't have are ignored.
+
+```
+$ roz rm budget.xlsx -- urgent
+$ roz ls Work
+budget.xlsx  Work
+Projects     Work
+report.pdf   Work, Urgent
+```
+
+### `clear`: remove every tag
+
+`roz clear` removes all the tags from one or more files or folders. Everything after `clear` is a file name.
+
+```
+$ roz clear notes.txt
+$ roz ls
+budget.xlsx  Work
+notes.txt
+Projects     Work
+report.pdf   Work, Urgent
+```
+
+### `-d`: work in another folder
+
+`-d <dir>` (or `--dir <dir>`) runs any command as if you had run `cd <dir>` first. It goes right after `roz`, before the command.
+
+```
+$ roz -d Projects find Work
+roz/spec.md  Work
+site/index.html  Work
+
+$ roz -d ~/Downloads set invoice.pdf -- Receipts
+```
+
+### `help` and `version`
+
+```
+$ roz help        # or -h, --help: show a short guide to every command
+$ roz version     # or --version: show the version number
+1.0.0
+```
+
+## Notes
+
+- **Symlinks:** tags are read from and written to the file a link points to, not the link itself. A link that points nowhere counts as a missing file.
+- **All or nothing for missing files:** `set`, `rm` and `clear` check that every file exists before changing any. If one is missing, Roz reports it and changes nothing.
+- **Names that start with `-`:** in `set` and `rm`, write a file like that as `./-notes.txt`. Tags after `--` can start with `-`. After `clear`, every argument is a file, so `roz clear -notes.txt` works.
+
+## Exit status
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success. |
+| `1` | Something couldn't be done, such as a missing file or a folder Roz can't read. The error is printed, and Roz still does what it can. |
+| `2` | The command was written wrong. Roz prints what's wrong and how to fix it. |
+
+```
+$ roz set missing.txt -- Work
+roz: set: missing.txt: No such file or directory
+
+$ roz find Work -b
+roz: find: -b must come before the tags (try 'roz find -b <tag>')
+```
+
+## Development
+
+```sh
+swift build        # build a debug binary at .build/debug/roz
+swift test         # run the tests
+```
