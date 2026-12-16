@@ -33,12 +33,12 @@ if !enterDirectory(invocation) {
 
 // [Step] Run the parsed command
 switch invocation.command {
-case .find(let tags, let order):
+case .find(let tags, let order, let showTags):
     // [Case] `find`: search the whole tree for entries with every given tag
-    exit(runFind(tags: tags, order: order))
-case .list(let tags):
+    exit(runFind(tags: tags, order: order, showTags: showTags))
+case .list(let tags, let showTags):
     // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
-    exit(runList(tags: tags))
+    exit(runList(tags: tags, showTags: showTags))
 case .set(let tags, let files):
     // [Case] `set`: add the given tags to the given files
     exit(runSet(tags: tags, files: files))

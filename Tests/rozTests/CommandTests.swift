@@ -6,7 +6,7 @@ import Testing
 
 @Suite("roz ls")
 struct ListCommandTests {
-    @Test("Lists every entry with its tags, in Finder's order, with the tags lined up")
+    @Test("Lists every entry with its tags with -t, in Finder's order, with the tags lined up")
     func listAll() throws {
         // [Step] Make entries whose names sort differently in Finder than as plain strings
         let sandbox = try Sandbox()
@@ -14,8 +14,8 @@ struct ListCommandTests {
         try sandbox.file("file2.txt")
         try sandbox.folder("Archive", tags: ["old", "Work"])
 
-        // [Step] List them, and expect Finder's order and aligned tags
-        let result = try sandbox.roz()
+        // [Step] List them with their tags, and expect Finder's order and aligned tags
+        let result = try sandbox.roz("-t")
         #expect(result.status == 0)
         #expect(result.stderr == "")
         #expect(result.lines == [
@@ -34,8 +34,8 @@ struct ListCommandTests {
         try sandbox.file("c.txt", tags: ["urgent"])
 
         // [Step] Expect one tag to match two entries, and two tags to match one, in any case
-        #expect(try sandbox.roz("work").lines == ["a.txt  Work, urgent", "b.txt  work"])
-        #expect(try sandbox.roz("ls", "WORK", "Urgent").lines == ["a.txt  Work, urgent"])
+        #expect(try sandbox.roz("-t", "work").lines == ["a.txt  Work, urgent", "b.txt  work"])
+        #expect(try sandbox.roz("ls", "-t", "WORK", "Urgent").lines == ["a.txt  Work, urgent"])
         #expect(try sandbox.roz("nothing").lines == [])
     }
 
@@ -45,7 +45,31 @@ struct ListCommandTests {
         let sandbox = try Sandbox()
         try sandbox.file(".secret", tags: ["work"])
         try sandbox.file("visible", tags: ["work"])
-        #expect(try sandbox.roz("work").lines == ["visible  work"])
+        #expect(try sandbox.roz("work").lines == ["visible"])
+    }
+
+    @Test("Hides the tags by default and with -T, and the last tags flag wins")
+    func tagsFlags() throws {
+        // [Step] Make a tagged and an untagged entry
+        let sandbox = try Sandbox()
+        try sandbox.file("a.txt", tags: ["work", "urgent"])
+        try sandbox.file("b.txt")
+
+        // [Step] Expect just the names by default, with -T or --no-tags, and when -T comes last
+        for flags in [[], ["-T"], ["--no-tags"], ["-t", "-T"]] {
+            #expect(try runRoz(flags, in: sandbox.url).lines == ["a.txt", "b.txt"], "flags: \(flags)")
+            #expect(try runRoz(["ls"] + flags, in: sandbox.url).lines == ["a.txt", "b.txt"], "flags: \(flags)")
+        }
+
+        // [Step] Expect the tags with -t or --tags, and when -t comes last
+        for flags in [["-t"], ["--tags"], ["-T", "-t"]] {
+            #expect(try runRoz(["ls"] + flags, in: sandbox.url).lines == ["a.txt  work, urgent", "b.txt"], "flags: \(flags)")
+        }
+
+        // [Step] Expect a tags flag after a tag to be a usage error
+        let misplaced = try sandbox.roz("work", "-t")
+        #expect(misplaced.status == 2)
+        #expect(misplaced.stderr == "roz: ls: -t must come before the tags (try 'roz ls -t <tag>')\n")
     }
 
     @Test("Empty folder prints nothing")
@@ -63,8 +87,8 @@ struct ListCommandTests {
         try sandbox.file("docs/plan.md", tags: ["work"])
 
         // [Step] Expect `-d docs` to list inside it
-        #expect(try sandbox.roz("-d", "docs").lines == ["plan.md  work"])
-        #expect(try sandbox.roz("--dir=docs", "work").lines == ["plan.md  work"])
+        #expect(try sandbox.roz("-d", "docs").lines == ["plan.md"])
+        #expect(try sandbox.roz("--dir=docs", "-t", "work").lines == ["plan.md  work"])
 
         // [Step] Expect a missing folder and a file to be reported, with exit code 1
         let missing = try sandbox.roz("-d", "nope")
@@ -302,7 +326,7 @@ struct FindCommandTests {
             "c/z.txt  Work",
         ]
         for flags in [["-d"], ["--depth"]] {
-            let result = try runRoz(["find"] + flags + ["work"], in: sandbox.url)
+            let result = try runRoz(["find"] + flags + ["-t", "work"], in: sandbox.url)
             #expect(result.status == 0)
             #expect(result.stderr == "")
             #expect(result.lines == expected, "flags: \(flags)")
@@ -314,7 +338,7 @@ struct FindCommandTests {
         // [Step] Search the tree with the default order and with each breadth flag, and expect each level before the next
         let sandbox = try makeTree()
         for flags in [[], ["-b"], ["--breadth"]] {
-            #expect(try runRoz(["find"] + flags + ["work"], in: sandbox.url).lines == [
+            #expect(try runRoz(["find"] + flags + ["-t", "work"], in: sandbox.url).lines == [
                 "a  work",
                 "b.txt  work, urgent",
                 "c/z.txt  Work",
@@ -327,7 +351,7 @@ struct FindCommandTests {
     func everyTag() throws {
         // [Step] Expect two tags to match only the entry with both, and an unused tag to match nothing
         let sandbox = try makeTree()
-        #expect(try sandbox.roz("find", "WORK", "urgent").lines == ["b.txt  work, urgent"])
+        #expect(try sandbox.roz("find", "-t", "WORK", "urgent").lines == ["b.txt  work, urgent"])
         #expect(try sandbox.roz("find", "nothing").lines == [])
     }
 
@@ -335,7 +359,7 @@ struct FindCommandTests {
     func noTags() throws {
         // [Step] Expect every non-hidden entry in breadth-first order, with untagged ones shown as just their path
         let sandbox = try makeTree()
-        #expect(try sandbox.roz("find").lines == [
+        #expect(try sandbox.roz("find", "-t").lines == [
             "a  work",
             "b.txt  work, urgent",
             "c",
@@ -350,7 +374,29 @@ struct FindCommandTests {
     func directoryOption() throws {
         // [Step] Search inside `a` with -d, and expect paths relative to it
         let sandbox = try makeTree()
-        #expect(try sandbox.roz("-d", "a", "find", "work").lines == ["deep/x.txt  work"])
+        #expect(try sandbox.roz("-d", "a", "find", "work").lines == ["deep/x.txt"])
+    }
+
+    @Test("Hides the tags by default and with -T, and the last tags flag wins")
+    func tagsFlags() throws {
+        // [Step] Expect just the paths by default, with -T or --no-tags, and when -T comes last, mixed with an order flag
+        let sandbox = try makeTree()
+        for flags in [[], ["-T"], ["--no-tags"], ["-t", "-d", "-T"]] {
+            let expected = flags.contains("-d")
+                ? ["a", "a/deep/x.txt", "b.txt", "c/z.txt"]
+                : ["a", "b.txt", "c/z.txt", "a/deep/x.txt"]
+            #expect(try runRoz(["find"] + flags + ["work"], in: sandbox.url).lines == expected, "flags: \(flags)")
+        }
+
+        // [Step] Expect the tags with --tags, and when -t comes last
+        for flags in [["--tags"], ["-T", "-b", "-t"]] {
+            #expect(try runRoz(["find"] + flags + ["urgent"], in: sandbox.url).lines == ["b.txt  work, urgent"], "flags: \(flags)")
+        }
+
+        // [Step] Expect a tags flag after a tag to be a usage error
+        let misplaced = try sandbox.roz("find", "work", "--no-tags")
+        #expect(misplaced.status == 2)
+        #expect(misplaced.stderr == "roz: find: --no-tags must come before the tags (try 'roz find --no-tags <tag>')\n")
     }
 
     @Test("Doesn't follow symlinked folders or enter packages")
@@ -374,7 +420,7 @@ struct FindCommandTests {
         let sandbox = try Sandbox()
         try sandbox.folder("src")
         try sandbox.file("src/a.txt", tags: ["src"])
-        let result = try sandbox.roz("find", "src")
+        let result = try sandbox.roz("find", "-t", "src")
         #expect(result.status == 0)
         #expect(result.stderr == "roz: find: 'src' is a directory here; to search in it, use 'roz -d src find …'\n")
         #expect(result.lines == ["src/a.txt  src"])
@@ -395,7 +441,7 @@ struct FindCommandTests {
         // [Step] Expect the readable match printed and the locked folder reported
         let result = try sandbox.roz("find", "work")
         #expect(result.status == 1)
-        #expect(result.lines == ["open.txt  work"])
+        #expect(result.lines == ["open.txt"])
         #expect(result.stderr == "roz: find: locked: Permission denied\n")
     }
 
