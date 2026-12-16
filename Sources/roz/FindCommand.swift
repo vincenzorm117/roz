@@ -28,9 +28,9 @@ private struct FoundEntry {
 /// The resource values read for every entry, prefetched so each folder costs one listing.
 private let walkKeys: [URLResourceKey] = [.tagNamesKey, .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
 
-/// `roz find [-b | -d] <tag> [<tag> ...]`: prints every entry at any depth below
-/// the current directory that has every given tag, as its relative path and its
-/// tags. Tags match without regard to case. Hidden entries are skipped, and
+/// `roz find [-b | -d] [<tag> ...]`: prints every entry at any depth below
+/// the current directory that has every given tag (or every entry, if no tags
+/// are given), as its relative path and its tags. Tags match without regard to case. Hidden entries are skipped, and
 /// packages and symlinked folders aren't entered. Returns the exit code.
 func runFind(tags: [String], order: SearchOrder) -> Int32 {
     // [Step] Ignore SIGPIPE, so a closed pipe (as with `| head`) shows up as a write error that `printMatch` can end on quietly
@@ -45,7 +45,7 @@ func runFind(tags: [String], order: SearchOrder) -> Int32 {
         }
     }
 
-    // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case
+    // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case; with no tags, every entry matches
     let wanted = Set(tags.map { $0.lowercased() })
     var exitCode: Int32 = 0
 
@@ -117,6 +117,7 @@ private func searchDepthFirst(from entries: [FoundEntry], wanted: Set<String>, e
 }
 
 /// Prints `entry` if it has every `wanted` tag (lowercased), ignoring case.
+/// An empty `wanted` matches every entry.
 private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>) {
     // [Case] If the entry has every wanted tag, print its path and tags
     if wanted.isSubset(of: Set(entry.tags.map { $0.lowercased() })) {
@@ -124,11 +125,18 @@ private func printIfMatch(_ entry: FoundEntry, wanted: Set<String>) {
     }
 }
 
-/// Prints a match as its path, two spaces, and its tags. Matches are printed as
-/// they're found, so the tags aren't lined up in a column. If standard output
-/// has been closed, as when `head` has read all it wants, exits quietly with 0.
+/// Prints a match as its path, two spaces, and its tags, or just its path if it
+/// has no tags. Matches are printed as they're found, so the tags aren't lined up
+/// in a column. If standard output has been closed, as when `head` has read all
+/// it wants, exits quietly with 0.
 private func printMatch(_ entry: FoundEntry) {
-    print(entry.path + "  " + entry.tags.joined(separator: ", "))
+    // [Case] If the entry has no tags, print just its path, with no trailing spaces
+    if entry.tags.isEmpty {
+        print(entry.path)
+    } else {
+        // [Case] Otherwise, print its path and its tags
+        print(entry.path + "  " + entry.tags.joined(separator: ", "))
+    }
 
     // [Case] If writing failed because the reader went away, stop the search without an error
     if ferror(stdout) != 0 && errno == EPIPE {

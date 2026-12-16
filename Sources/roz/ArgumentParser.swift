@@ -47,7 +47,7 @@ enum Command {
     /// `version` or `--version`: show the version number.
     case version
 
-    /// `find [-b | -d] <tag> [<tag> ...]`: search the whole tree for entries with every tag.
+    /// `find [-b | -d] [<tag> ...]`: search the whole tree for entries with every tag, or list every entry.
     case find(tags: [String], order: SearchOrder)
 }
 
@@ -200,10 +200,11 @@ func parseAlone(_ arguments: inout ArraySlice<String>) throws {
 private let breadthFlagNames = ["-b", "--breadth"]
 private let depthFlagNames = ["-d", "--depth"]
 
-/// `find-command = "find" , { order-option } , tag , { tag } ;`
+/// `find-command = "find" , { order-option } , { tag } ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// The search is breadth-first unless a flag says otherwise. The order flags
+/// With no tags, every entry matches. The search is breadth-first unless a
+/// flag says otherwise. The order flags
 /// come before the tags, and the last one wins. After `find`,
 /// `-d` means `--depth`; `--dir` is still an error. To filter by a tag named
 /// `find`, use `roz ls find`.
@@ -234,11 +235,6 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
             throw UsageError(message: "find: \(name) must come before the tags (try 'roz find \(name) <tag>')")
         }
         tags.append(try parseWord(&arguments))
-    }
-
-    // [Case] At least one tag is required, since no tags would print the whole tree
-    if tags.isEmpty {
-        throw UsageError(message: "find: no tags given (usage: roz find [-b | -d] <tag> [<tag> ...])")
     }
 
     return .find(tags: tags, order: order)

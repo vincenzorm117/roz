@@ -5,8 +5,9 @@ Roz: work with Finder tags from the terminal.
 Usage:
   roz [-d <dir>] [ls] [<tag> ...]
       List the entries that have every tag (or all entries), with their tags.
-  roz [-d <dir>] find [-b | -d] <tag> [<tag> ...]
-      Search every folder below for entries that have every tag. -b, --breadth
+  roz [-d <dir>] find [-b | -d] [<tag> ...]
+      Search every folder below for entries that have every tag (or list every
+      entry, if no tags are given). -b, --breadth
       (the default) lists shallower matches first; -d, --depth lists a folder's
       contents right after it.
   roz [-d <dir>] tags
