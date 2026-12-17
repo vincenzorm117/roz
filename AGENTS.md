@@ -11,36 +11,32 @@ Use only these two tags:
 | Tag | Use it for |
 |-----|------------|
 | `// [Step]` | One step in the function's flow, including loops (say what the loop goes through). |
-| `// [Case]` | A branch: an `if`/`else`, a `guard`, a `switch` case, or an early return. Say when the branch runs and what it does. Nested branches are also `[Case]`. |
+| `// [Case]` | A branch: an `if`/`else`, a `let`-`else`, a `match` arm, or an early return. Say when the branch runs and what it does. Nested branches are also `[Case]`. |
 
 Don't use any other tags.
 
 ### Example
 
-```swift
-func runList(tags: [String]) -> Int32 {
+```rust
+pub fn run_list(tags: &[String]) -> i32 {
     // [Case] If no tags were given, print usage and exit with a usage error
-    guard !tags.isEmpty else {
-        printError("ls: no tags given (usage: roz ls <tag> [<tag> ...])")
-        return 2
+    if tags.is_empty() {
+        print_error("ls: no tags given (usage: roz ls <tag> [<tag> ...])");
+        return 2;
     }
 
-    // [Step] Read the current directory's entries, prefetching their tag names
-    let entries: [URL]
-    do {
-        entries = try FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.tagNamesKey],
-            options: [.skipsHiddenFiles]
-        )
-    } catch {
-        // [Case] If the directory can't be read, report it and exit with an error
-        printError("ls: \(directory.path): \(error.localizedDescription)")
-        return 1
-    }
+    // [Step] Read the current directory's entries, with their tag names
+    let entries = match list_directory(&directory, false) {
+        Ok(entries) => entries,
+        Err(error) => {
+            // [Case] If the directory can't be read, report it and exit with an error
+            print_error(&format!("ls: {}: {}", directory.display(), error.description));
+            return 1;
+        }
+    };
 
     // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case
-    let wanted = Set(tags.map { $0.lowercased() })
+    let wanted = lowercased(tags);
 
     // [Step] Check each entry's tags against the wanted tags
     for entry in entries {
@@ -56,6 +52,6 @@ func runList(tags: [String]) -> Int32 {
 ### Rules
 
 - Every function body gets these comments, except one-line helpers whose name already says everything.
-- Describe the *intent* (what and why), not the syntax. `// [Step] Skip hidden files, as ls does` is useful; `// [Step] Call contentsOfDirectory` isn't.
+- Describe the *intent* (what and why), not the syntax. `// [Step] Skip hidden files, as ls does` is useful; `// [Step] Call list_directory` isn't.
 - When you change code, update its comments in the same change so they never go stale.
 - Doc comments (`///`) on types and functions are still fine and don't need a tag.
