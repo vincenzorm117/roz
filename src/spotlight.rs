@@ -2,10 +2,11 @@
 //! `mdfind` does. This is the only module that talks to CoreServices.
 
 use std::ffi::c_void;
+use std::path::Path;
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
-use objc2_foundation::NSString;
+use objc2_foundation::{NSArray, NSString};
 
 /// `kMDQuerySynchronous`: run the query to the end before `MDQueryExecute` returns.
 const MD_QUERY_SYNCHRONOUS: usize = 1;
@@ -18,6 +19,7 @@ unsafe extern "C" {
         value_list_attrs: *const c_void,
         sorting_attrs: *const c_void,
     ) -> *mut c_void;
+    fn MDQuerySetSearchScope(query: *mut c_void, scope_directories: *const c_void, options: u32);
     fn MDQueryExecute(query: *mut c_void, option_flags: usize) -> u8;
     fn MDQueryGetResultCount(query: *mut c_void) -> isize;
     fn MDQueryGetResultAtIndex(query: *mut c_void, index: isize) -> *const c_void;
@@ -51,8 +53,10 @@ impl Drop for Query {
 }
 
 /// Runs the Spotlight `query` (such as `kMDItemUserTags == "work"c`) to the end
-/// and returns the path of every item it found, in Spotlight's order.
-pub fn spotlight_search(query: &str) -> Result<Vec<String>, SpotlightError> {
+/// and returns the path of every item it found, in Spotlight's order. With a
+/// `scope`, only that folder and the folders inside it are searched, as with
+/// `mdfind -onlyin`.
+pub fn spotlight_search(query: &str, scope: Option<&Path>) -> Result<Vec<String>, SpotlightError> {
     autoreleasepool(|_| {
         // [Step] Hand the query to Spotlight; an NSString is also a CFString
         let query_string = NSString::from_str(query);
@@ -71,6 +75,14 @@ pub fn spotlight_search(query: &str) -> Result<Vec<String>, SpotlightError> {
             return Err(SpotlightError::BadQuery);
         }
         let query = Query(raw);
+
+        // [Case] With a scope, search only below that folder
+        if let Some(scope) = scope {
+            let folders =
+                NSArray::from_retained_slice(&[NSString::from_str(&scope.to_string_lossy())]);
+            // SAFETY: the query is valid, and an NSArray of NSStrings is also a CFArray of CFStrings.
+            unsafe { MDQuerySetSearchScope(query.0, Retained::as_ptr(&folders).cast(), 0) };
+        }
 
         // [Case] If the search can't run, as when Spotlight is turned off, say so
         // SAFETY: the query is valid until `query` is dropped.
@@ -124,7 +136,7 @@ mod tests {
     fn a_query_spotlight_cannot_read_is_a_bad_query() {
         // [Step] Expect a comparison with no value to be refused before any search runs
         assert_eq!(
-            spotlight_search("kMDItemUserTags =="),
+            spotlight_search("kMDItemUserTags ==", None),
             Err(SpotlightError::BadQuery)
         );
     }

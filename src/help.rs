@@ -13,9 +13,9 @@ Usage:
       entry, if no tags are given). -b, --breadth
       (the default) lists shallower matches first; -d, --depth lists a folder's
       contents right after it.
-  roz search <tag> [<tag> ...]
-      Search the whole computer with Spotlight for files and folders that have
-      every tag, and print their full paths.
+  roz [-d <dir>] search <tag> [<tag> ...]
+      Search the whole computer (or, with -d, just <dir>) with Spotlight for
+      files and folders that have every tag, and print their full paths.
   roz [-d <dir>] tags
       List every tag in use, with how many entries have it.
   roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]

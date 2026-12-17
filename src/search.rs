@@ -4,16 +4,32 @@ use crate::foundation::finder_order;
 use crate::output::{print_error, print_line};
 use crate::spotlight::{SpotlightError, spotlight_search};
 
-/// `roz search <tag> [<tag> ...]`: asks Spotlight for every file and folder on
-/// the computer that has every given tag, and prints their full paths in
-/// Finder's order. Tags match without regard to case, as in Finder. Only what
+/// `roz [-d <dir>] search <tag> [<tag> ...]`: asks Spotlight for every file and
+/// folder on the computer (or, if `only_in_working_directory`, below the working
+/// directory, as with `mdfind -onlyin`) that has every given tag, and prints
+/// their full paths in Finder's order. Tags match without regard to case, as in Finder. Only what
 /// Spotlight has indexed is found, as with `mdfind`. Returns the exit code.
-pub fn run_search(tags: &[String]) -> i32 {
+pub fn run_search(tags: &[String], only_in_working_directory: bool) -> i32 {
     // [Step] Build the Spotlight query that asks for every tag
     let query = spotlight_query(tags);
 
+    // [Step] With `-d`, search only below the working directory, which is the `-d` folder by now
+    let scope = if only_in_working_directory {
+        match std::env::current_dir() {
+            Ok(directory) => Some(directory),
+            Err(error) => {
+                // [Case] If the working directory can't be read, report it and exit with an error
+                print_error(&format!("search: {error}"));
+                return 1;
+            }
+        }
+    } else {
+        // [Case] Without `-d`, search the whole computer
+        None
+    };
+
     // [Step] Run the search
-    let mut paths = match spotlight_search(&query) {
+    let mut paths = match spotlight_search(&query, scope.as_deref()) {
         Ok(paths) => paths,
         Err(SpotlightError::BadQuery) => {
             // [Case] If Spotlight can't make sense of the query, report it and exit with an error

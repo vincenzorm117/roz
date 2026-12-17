@@ -49,8 +49,8 @@ fn main() {
     let code = match &invocation.command {
         // [Case] `find`: search the whole tree for entries with every given tag
         Command::Find { tags, options } => run_find(tags, options),
-        // [Case] `search`: ask Spotlight for every file on the computer with every given tag
-        Command::Search { tags } => run_search(tags),
+        // [Case] `search`: ask Spotlight for every file with every given tag, on the whole computer or only in the `-d` folder
+        Command::Search { tags } => run_search(tags, invocation.directory.is_some()),
         // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
         Command::List { tags, options } => run_list(tags, options),
         // [Case] `set`: add the given tags to the given files
