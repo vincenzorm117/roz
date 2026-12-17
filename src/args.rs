@@ -66,6 +66,13 @@ pub enum Command {
     /// `clear <file> [<file> ...]`: remove every tag from the files.
     Clear { files: Vec<String> },
 
+    /// `find [<tag> ...]`: search the whole tree for entries with every tag,
+    /// or list every entry.
+    Find {
+        tags: Vec<String>,
+        options: FindOptions,
+    },
+
     /// `help`, `-h` or `--help`: show the help text.
     Help,
 
@@ -91,6 +98,10 @@ pub struct ListOptions {
     /// `-S`/`--size`: sort by size, largest first, instead of by name.
     pub by_size: bool,
 }
+
+/// How `roz find` searches and prints, as set by its flags.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FindOptions {}
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
 ///
@@ -134,7 +145,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | set-command | rm-command | tags-command | clear-command | list-command ;`
+/// `command = help-command | version-command | find-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -152,6 +163,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     {
         parse_alone(arguments)?;
         return Ok(Command::Version);
+    }
+
+    // [Case] `find` starts a find command
+    if arguments.first().is_some_and(|first| first == "find") {
+        return parse_find(arguments);
     }
 
     // [Case] `set` starts a set command
@@ -198,6 +214,26 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
     }
 
     Ok(())
+}
+
+/// Every flag `find` takes, so one after a tag can be reported as out of place.
+const FIND_FLAG_NAMES: &[&str] = &[];
+
+/// `find-command = "find" , { tag } ;`
+///
+/// With no tags, every entry matches. The search is breadth-first, and hidden
+/// entries are skipped. To filter by a tag named `find`, use `roz ls find`.
+pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Step] Consume the `find` keyword
+    *arguments = &arguments[1..];
+
+    // [Step] Read every remaining argument as a tag, rejecting find's flags there
+    let tags = parse_tags(arguments, "find", FIND_FLAG_NAMES)?;
+
+    Ok(Command::Find {
+        tags,
+        options: FindOptions::default(),
+    })
 }
 
 /// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`

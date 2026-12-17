@@ -3,6 +3,7 @@ use std::process::exit;
 use roz::args::{Command, parse_arguments};
 use roz::clear::run_clear;
 use roz::directory::enter_directory;
+use roz::find::run_find;
 use roz::help::run_help;
 use roz::list::run_list;
 use roz::output::print_error;
@@ -45,6 +46,8 @@ fn main() {
 
     // [Step] Run the parsed command
     let code = match &invocation.command {
+        // [Case] `find`: search the whole tree for entries with every given tag
+        Command::Find { tags, options } => run_find(tags, options),
         // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
         Command::List { tags, options } => run_list(tags, options),
         // [Case] `set`: add the given tags to the given files

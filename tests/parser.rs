@@ -426,3 +426,46 @@ fn clear_reads_every_argument_as_a_file_even_one_starting_with_a_dash() {
         Some("empty argument")
     );
 }
+
+// find
+
+#[test]
+fn find_reads_its_tags() {
+    // [Step] Expect `find` with and without tags
+    assert_eq!(
+        command(&["find"]),
+        Command::Find {
+            tags: vec![],
+            options: Default::default(),
+        }
+    );
+    assert_eq!(
+        command(&["find", "work", "urgent"]),
+        Command::Find {
+            tags: vec!["work".into(), "urgent".into()],
+            options: Default::default(),
+        }
+    );
+}
+
+#[test]
+fn find_rejects_unknown_options() {
+    assert_eq!(
+        usage_error(&["find", "-r"]).as_deref(),
+        Some("-r: unknown option")
+    );
+}
+
+#[test]
+fn directory_before_find_is_still_the_directory() {
+    // [Step] Expect `-d` before `find` to be the directory, and find's tag to be read
+    let invocation = parse(&["-d", "docs", "find", "work"]).unwrap();
+    assert_eq!(invocation.directory.as_deref(), Some("docs"));
+    assert_eq!(
+        invocation.command,
+        Command::Find {
+            tags: vec!["work".into()],
+            options: Default::default(),
+        }
+    );
+}

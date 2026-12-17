@@ -1,0 +1,145 @@
+//! `roz find`: search every folder below for tagged entries.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::args::FindOptions;
+use crate::entries::{has_every_tag, lowercased};
+use crate::foundation::{finder_order, list_directory};
+use crate::output::{print_error, print_line};
+
+/// An entry found while walking the tree.
+struct FoundEntry {
+    /// The entry's name, without its folder, to sort by.
+    name: String,
+
+    /// Where the entry is on disk.
+    location: PathBuf,
+
+    /// The entry's path relative to the starting directory, such as `docs/plan.md`.
+    path: String,
+
+    /// The entry's Finder tag names.
+    tags: Vec<String>,
+
+    /// Whether to look inside the entry: true for a real folder, false for a
+    /// file, a package (such as an `.app`) or a symlink.
+    descends: bool,
+}
+
+/// `roz find [<tag> ...]`: prints every entry at any depth below the current
+/// directory that has every given tag (or every entry, if no tags are given),
+/// as its relative path. Tags match without regard to case. Hidden entries are
+/// skipped, and hidden folders not searched. Packages and symlinked folders
+/// aren't entered. Matches are printed as they're found, shallower ones first.
+/// Returns the exit code.
+pub fn run_find(tags: &[String], _options: &FindOptions) -> i32 {
+    // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case; with no tags, every entry matches
+    let wanted = lowercased(tags);
+    let mut exit_code = 0;
+
+    // [Step] Start with the current directory's entries
+    let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let Some(entries) = read_children(&root, None, &mut exit_code) else {
+        // [Case] If the starting directory can't be read, there's nothing to search
+        return exit_code;
+    };
+
+    // [Step] Walk the tree a level at a time, printing each match as soon as it's found
+    search_breadth_first(entries, &wanted, &mut exit_code);
+
+    // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
+    exit_code
+}
+
+/// Walks the tree breadth-first from `entries`, the starting directory's
+/// entries: every entry one level down, then two levels down, and so on.
+/// Prints each entry that has every `wanted` tag. Uses a queue, so a whole
+/// level is held at once.
+fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit_code: &mut i32) {
+    // [Step] Queue the starting entries in name order; `next` is the front of the queue
+    let mut queue = entries;
+    let mut next = 0;
+
+    // [Step] Visit the oldest queued entry until the queue is empty
+    while next < queue.len() {
+        let entry = &queue[next];
+        next += 1;
+
+        // [Case] If the entry has every wanted tag, print it
+        if has_every_tag(&entry.tags, wanted) {
+            print_line(&entry.path);
+        }
+
+        // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
+        if entry.descends
+            && let Some(children) = read_children(&entry.location, Some(&entry.path), exit_code)
+        {
+            queue.extend(children);
+        }
+
+        // [Case] Once the visited front of the queue grows large, drop it to save memory
+        if next > 4096 && next * 2 > queue.len() {
+            queue.drain(..next);
+            next = 0;
+        }
+    }
+}
+
+/// Reads the entries of the folder at `location`, in Finder's name order,
+/// skipping hidden ones. `path` is the folder's path relative to the starting
+/// directory, or `None` for the starting directory itself. Returns `None`,
+/// after reporting why and setting `exit_code` to 1, if the folder can't be
+/// read. An entry whose details can't be read is reported and left out.
+fn read_children(
+    location: &Path,
+    path: Option<&str>,
+    exit_code: &mut i32,
+) -> Option<Vec<FoundEntry>> {
+    // [Step] List the folder, skipping hidden entries
+    let listing = match list_directory(location, false) {
+        Ok(listing) => listing,
+        Err(error) => {
+            // [Case] If the folder can't be read, such as for lack of permission, report it and skip it
+            let shown = path.map_or_else(|| location.display().to_string(), str::to_string);
+            print_error(&format!("find: {shown}: {}", error.system_reason()));
+            *exit_code = 1;
+            return None;
+        }
+    };
+
+    // [Step] Name each child by its path relative to the starting directory
+    let child_path =
+        |name: &str| path.map_or_else(|| name.to_string(), |path| format!("{path}/{name}"));
+
+    let mut children = Vec::new();
+
+    // [Step] Keep each entry's tags and whether to look inside it
+    for result in listing {
+        match result {
+            Ok(entry) => {
+                let is_folder = entry.is_directory && !entry.is_symlink;
+                children.push(FoundEntry {
+                    location: location.join(&entry.name),
+                    path: child_path(&entry.name),
+                    descends: is_folder && !entry.is_package,
+                    tags: entry.tags,
+                    name: entry.name,
+                });
+            }
+            Err((name, error)) => {
+                // [Case] If the entry can't be read, report it, remember the failure, and leave it out
+                print_error(&format!(
+                    "find: {}: {}",
+                    child_path(&name),
+                    error.system_reason()
+                ));
+                *exit_code = 1;
+            }
+        }
+    }
+
+    // [Step] Sort the entries in Finder's sort order, so the output is the same on every run
+    children.sort_by(|a, b| finder_order(&a.name, &b.name));
+    Some(children)
+}

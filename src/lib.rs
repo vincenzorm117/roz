@@ -7,6 +7,7 @@ pub mod args;
 pub mod clear;
 pub mod directory;
 pub mod entries;
+pub mod find;
 pub mod foundation;
 pub mod help;
 pub mod list;
