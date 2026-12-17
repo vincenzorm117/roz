@@ -15,5 +15,6 @@ pub mod output;
 pub mod remove;
 pub mod search;
 pub mod set;
+pub mod spotlight;
 pub mod tags;
 pub mod version;
