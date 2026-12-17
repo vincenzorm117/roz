@@ -36,6 +36,9 @@ switch invocation.command {
 case .find(let tags, let options):
     // [Case] `find`: search the whole tree for entries with every given tag
     exit(runFind(tags: tags, options: options))
+case .search(let tags):
+    // [Case] `search`: ask Spotlight for every file on the computer with every given tag
+    exit(runSearch(tags: tags))
 case .list(let tags, let options):
     // [Case] `ls`, or the `roz [<tag> ...]` shorthand: list the entries that have every given tag
     exit(runList(tags: tags, options: options))
