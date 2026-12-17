@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use crate::args::FindOptions;
+use crate::args::{FindOptions, SearchOrder};
 use crate::entries::{has_every_tag, lowercased};
 use crate::foundation::{finder_order, list_directory};
 use crate::output::{print_error, print_line};
@@ -31,9 +31,10 @@ struct FoundEntry {
 /// directory that has every given tag (or every entry, if no tags are given),
 /// as its relative path. Tags match without regard to case. Hidden entries are
 /// skipped, and hidden folders not searched. Packages and symlinked folders
-/// aren't entered. Matches are printed as they're found, shallower ones first.
+/// aren't entered. Matches are printed as they're found, in the order
+/// `options.order` (`-b`/`--breadth` or `-d`/`--depth`) walks the tree.
 /// Returns the exit code.
-pub fn run_find(tags: &[String], _options: &FindOptions) -> i32 {
+pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
     // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case; with no tags, every entry matches
     let wanted = lowercased(tags);
     let mut exit_code = 0;
@@ -45,8 +46,13 @@ pub fn run_find(tags: &[String], _options: &FindOptions) -> i32 {
         return exit_code;
     };
 
-    // [Step] Walk the tree a level at a time, printing each match as soon as it's found
-    search_breadth_first(entries, &wanted, &mut exit_code);
+    // [Step] Walk the tree in the chosen order, printing each match as soon as it's found
+    match options.order {
+        // [Case] `-b`/`--breadth`, the default: each level before the next
+        SearchOrder::BreadthFirst => search_breadth_first(entries, &wanted, &mut exit_code),
+        // [Case] `-d`/`--depth`: each folder's contents right after it
+        SearchOrder::DepthFirst => search_depth_first(entries, &wanted, &mut exit_code),
+    }
 
     // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
     exit_code
@@ -66,10 +72,7 @@ fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit
         let entry = &queue[next];
         next += 1;
 
-        // [Case] If the entry has every wanted tag, print it
-        if has_every_tag(&entry.tags, wanted) {
-            print_line(&entry.path);
-        }
+        print_if_match(entry, wanted);
 
         // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
         if entry.descends
@@ -83,6 +86,36 @@ fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit
             queue.drain(..next);
             next = 0;
         }
+    }
+}
+
+/// Walks the tree depth-first from `entries`, the starting directory's entries,
+/// in pre-order: a folder, then everything inside it, then its next sibling.
+/// Prints each entry that has every `wanted` tag. Uses a stack, so only the
+/// current path and its siblings are held.
+fn search_depth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit_code: &mut i32) {
+    // [Step] Push the starting entries reversed, so the first name is on top
+    let mut stack: Vec<FoundEntry> = entries.into_iter().rev().collect();
+
+    // [Step] Visit the top entry until the stack is empty
+    while let Some(entry) = stack.pop() {
+        print_if_match(&entry, wanted);
+
+        // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
+        if entry.descends
+            && let Some(children) = read_children(&entry.location, Some(&entry.path), exit_code)
+        {
+            stack.extend(children.into_iter().rev());
+        }
+    }
+}
+
+/// Prints `entry`'s path if it has every `wanted` tag (lowercased), ignoring
+/// case. An empty `wanted` matches every entry.
+fn print_if_match(entry: &FoundEntry, wanted: &HashSet<String>) {
+    // [Case] If the entry has every wanted tag, print it
+    if has_every_tag(&entry.tags, wanted) {
+        print_line(&entry.path);
     }
 }
 

@@ -1,6 +1,8 @@
 //! Tests for the argument parser, which needs no files.
 
-use roz::args::{Command, Invocation, ListOptions, UsageError, parse_arguments};
+use roz::args::{
+    Command, FindOptions, Invocation, ListOptions, SearchOrder, UsageError, parse_arguments,
+};
 
 /// Parses `words` as the arguments after `roz`.
 fn parse(words: &[&str]) -> Result<Invocation, UsageError> {
@@ -429,23 +431,81 @@ fn clear_reads_every_argument_as_a_file_even_one_starting_with_a_dash() {
 
 // find
 
+/// The tags and options of a `find` command, failing the test for any other command.
+fn find_parts(command: Command) -> (Vec<String>, FindOptions) {
+    match command {
+        // [Case] A `find` command: hand back its tags and options
+        Command::Find { tags, options } => (tags, options),
+        // [Case] Anything else fails the test
+        other => panic!("expected find, got {other:?}"),
+    }
+}
+
 #[test]
-fn find_reads_its_tags() {
-    // [Step] Expect `find` with and without tags
-    assert_eq!(
-        command(&["find"]),
-        Command::Find {
-            tags: vec![],
-            options: Default::default(),
-        }
-    );
-    assert_eq!(
-        command(&["find", "work", "urgent"]),
-        Command::Find {
-            tags: vec!["work".into(), "urgent".into()],
-            options: Default::default(),
-        }
-    );
+fn find_searches_breadth_first_by_default() {
+    // [Step] Parse `find` with two tags, and expect both tags and the breadth-first order
+    let (tags, options) = find_parts(command(&["find", "work", "urgent"]));
+    assert_eq!(tags, ["work", "urgent"]);
+    assert_eq!(options.order, SearchOrder::BreadthFirst);
+}
+
+#[test]
+fn find_takes_no_tags_with_or_without_an_order_flag() {
+    for flags in [&[][..], &["-b"], &["-d"]] {
+        // [Step] Parse `find` with no tags, and expect an empty tag list
+        let words = [&["find"][..], flags].concat();
+        assert!(find_parts(command(&words)).0.is_empty(), "flags: {flags:?}");
+    }
+}
+
+#[test]
+fn find_order_flags_pick_the_order_and_the_last_one_wins() {
+    use SearchOrder::{BreadthFirst, DepthFirst};
+    let cases: [(&[&str], SearchOrder); 7] = [
+        (&["-b"], BreadthFirst),
+        (&["--breadth"], BreadthFirst),
+        (&["-d"], DepthFirst),
+        (&["--depth"], DepthFirst),
+        (&["-b", "-d"], DepthFirst),
+        (&["-d", "-b"], BreadthFirst),
+        (&["--depth", "--breadth", "-d"], DepthFirst),
+    ];
+    for (flags, expected) in cases {
+        // [Step] Parse the flags followed by a tag, and expect the chosen order
+        let words = [&["find"][..], flags, &["work"]].concat();
+        let (tags, options) = find_parts(command(&words));
+        assert_eq!(tags, ["work"]);
+        assert_eq!(options.order, expected, "flags: {flags:?}");
+    }
+}
+
+#[test]
+fn find_reports_misplaced_order_flags_and_bad_options() {
+    // [Step] Expect each malformed find command to give its own usage error
+    let cases = [
+        (
+            &["find", "work", "-b"][..],
+            "find: -b must come before the tags (try 'roz find -b <tag>')",
+        ),
+        (
+            &["find", "work", "--depth"],
+            "find: --depth must come before the tags (try 'roz find --depth <tag>')",
+        ),
+        (&["find", "-b=x", "work"], "-b: doesn't take a value"),
+        (
+            &["find", "--dir", "x", "work"],
+            "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')",
+        ),
+        (&["find", "-x"], "-x: unknown option"),
+        (&["find", ""], "empty argument"),
+    ];
+    for (words, expected) in cases {
+        assert_eq!(
+            usage_error(words).as_deref(),
+            Some(expected),
+            "words: {words:?}"
+        );
+    }
 }
 
 #[test]
@@ -458,14 +518,10 @@ fn find_rejects_unknown_options() {
 
 #[test]
 fn directory_before_find_is_still_the_directory() {
-    // [Step] Expect `-d` before `find` to be the directory, and find's tag to be read
-    let invocation = parse(&["-d", "docs", "find", "work"]).unwrap();
-    assert_eq!(invocation.directory.as_deref(), Some("docs"));
-    assert_eq!(
-        invocation.command,
-        Command::Find {
-            tags: vec!["work".into()],
-            options: Default::default(),
-        }
-    );
+    // [Step] Expect the first `-d` to be the directory and the second to be depth-first
+    let invocation = parse(&["-d", "src", "find", "-d", "work"]).unwrap();
+    assert_eq!(invocation.directory.as_deref(), Some("src"));
+    let (tags, options) = find_parts(invocation.command);
+    assert_eq!(tags, ["work"]);
+    assert_eq!(options.order, SearchOrder::DepthFirst);
 }

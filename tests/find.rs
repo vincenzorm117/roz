@@ -27,12 +27,36 @@ fn make_tree() -> Sandbox {
 }
 
 #[test]
-fn lists_shallower_matches_first() {
-    // [Step] Search the tree, and expect each level before the next
-    let result = make_tree().roz(&["find", "work"]);
-    assert_eq!(result.status, 0);
-    assert_eq!(result.stderr, "");
-    assert_eq!(result.lines(), ["a", "b.txt", "c/z.txt", "a/deep/x.txt"]);
+fn depth_first_lists_a_folders_contents_right_after_it() {
+    // [Step] Search the tree with each depth flag
+    let sandbox = make_tree();
+    for flag in ["-d", "--depth"] {
+        let result = sandbox.roz(&["find", flag, "work"]);
+        assert_eq!(result.status, 0);
+        assert_eq!(result.stderr, "");
+        assert_eq!(
+            result.lines(),
+            ["a", "a/deep/x.txt", "b.txt", "c/z.txt"],
+            "flag: {flag}"
+        );
+    }
+}
+
+#[test]
+fn breadth_first_lists_shallower_matches_first_by_default_and_with_b() {
+    // [Step] Search the tree with the default order and with each breadth flag, and expect each level before the next
+    let sandbox = make_tree();
+    for flags in [&[][..], &["-b"], &["--breadth"]] {
+        let words = [&["find"][..], flags, &["work"]].concat();
+        let result = sandbox.roz(&words);
+        assert_eq!(result.status, 0);
+        assert_eq!(result.stderr, "");
+        assert_eq!(
+            result.lines(),
+            ["a", "b.txt", "c/z.txt", "a/deep/x.txt"],
+            "flags: {flags:?}"
+        );
+    }
 }
 
 #[test]

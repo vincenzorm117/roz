@@ -66,8 +66,8 @@ pub enum Command {
     /// `clear <file> [<file> ...]`: remove every tag from the files.
     Clear { files: Vec<String> },
 
-    /// `find [<tag> ...]`: search the whole tree for entries with every tag,
-    /// or list every entry.
+    /// `find [<option> ...] [<tag> ...]`: search the whole tree for entries with
+    /// every tag, or list every entry, as `options` say.
     Find {
         tags: Vec<String>,
         options: FindOptions,
@@ -101,7 +101,21 @@ pub struct ListOptions {
 
 /// How `roz find` searches and prints, as set by its flags.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FindOptions {}
+pub struct FindOptions {
+    /// `-b`/`--breadth` (the default) or `-d`/`--depth`: the order to walk the tree in.
+    pub order: SearchOrder,
+}
+
+/// The order `roz find` walks the tree in. Both find the same entries.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SearchOrder {
+    /// `-b`/`--breadth`, the default: every entry one level down, then two levels down, and so on.
+    #[default]
+    BreadthFirst,
+
+    /// `-d`/`--depth`: a folder, then everything inside it, then its next sibling.
+    DepthFirst,
+}
 
 /// `invocation = "roz" , [ dir-option ] , [ command ] ;`
 ///
@@ -216,24 +230,46 @@ pub fn parse_alone(arguments: &mut Arguments) -> Result<(), UsageError> {
     Ok(())
 }
 
-/// Every flag `find` takes, so one after a tag can be reported as out of place.
-const FIND_FLAG_NAMES: &[&str] = &[];
+/// The names of `find`'s breadth-first and depth-first flags.
+const BREADTH_FLAG_NAMES: &[&str] = &["-b", "--breadth"];
+const DEPTH_FLAG_NAMES: &[&str] = &["-d", "--depth"];
 
-/// `find-command = "find" , { tag } ;`
+/// Every flag `find` takes, so one after a tag can be reported as out of place.
+fn find_flag_names() -> Vec<&'static str> {
+    [BREADTH_FLAG_NAMES, DEPTH_FLAG_NAMES].concat()
+}
+
+/// `find-command = "find" , { find-option } , { tag } ;`
+/// `find-option = order-option ;`
+/// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// With no tags, every entry matches. The search is breadth-first, and hidden
-/// entries are skipped. To filter by a tag named `find`, use `roz ls find`.
+/// With no tags, every entry matches. The search is breadth-first unless a
+/// flag says otherwise, and hidden entries are skipped. The flags come before
+/// the tags, and the last one wins. After `find`, `-d` means `--depth`;
+/// `--dir` is still an error. To filter by a tag named `find`, use `roz ls find`.
 pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Step] Consume the `find` keyword
     *arguments = &arguments[1..];
+    let mut options = FindOptions::default();
+
+    // [Step] Read flags until something else comes up, letting the last of each kind win
+    loop {
+        if parse_flag(arguments, BREADTH_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-b`/`--breadth`: search breadth-first
+            options.order = SearchOrder::BreadthFirst;
+        } else if parse_flag(arguments, DEPTH_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-d`/`--depth`: search depth-first
+            options.order = SearchOrder::DepthFirst;
+        } else {
+            // [Case] Anything else starts the tags
+            break;
+        }
+    }
 
     // [Step] Read every remaining argument as a tag, rejecting find's flags there
-    let tags = parse_tags(arguments, "find", FIND_FLAG_NAMES)?;
+    let tags = parse_tags(arguments, "find", &find_flag_names())?;
 
-    Ok(Command::Find {
-        tags,
-        options: FindOptions::default(),
-    })
+    Ok(Command::Find { tags, options })
 }
 
 /// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`
