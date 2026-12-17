@@ -275,3 +275,21 @@ fn warns_when_a_tag_is_also_a_folder_here_but_still_searches() {
     );
     assert_eq!(result.lines(), ["src/a.txt  src"]);
 }
+
+#[test]
+fn reports_a_folder_it_cant_read_keeps_going_and_exits_with_1() {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt;
+
+    // [Step] Make a locked folder next to a tagged file (the sandbox unlocks it again when it's deleted)
+    let sandbox = Sandbox::new();
+    sandbox.file("locked/x.txt", &["work"]);
+    sandbox.file("open.txt", &["work"]);
+    set_permissions(sandbox.at("locked"), Permissions::from_mode(0o000)).unwrap();
+
+    // [Step] Expect the readable match printed and the locked folder reported
+    let result = sandbox.roz(&["find", "work"]);
+    assert_eq!(result.status, 1);
+    assert_eq!(result.lines(), ["open.txt"]);
+    assert_eq!(result.stderr, "roz: find: locked: Permission denied\n");
+}
