@@ -2,9 +2,6 @@ name: Build
 
 on:
   pull_request:
-  push:
-    branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
   # release.yml calls this to build a release, passing the version to stamp
   workflow_call:
@@ -43,12 +40,9 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          # A release.yml build uses the version it was given; a tag build is the
-          # tag without its "v"; any other build is dev-<commit>
+          # A release.yml build uses the version it was given; any other build is dev-<commit>
           if [[ -n "$INPUT_VERSION" ]]; then
             version="$INPUT_VERSION"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
           else
             version="dev-${GITHUB_SHA::7}"
           fi
@@ -118,69 +112,3 @@ jobs:
           name: roz-macos-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
-
-  release:
-    name: Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: roz-macos-*
-          path: dist
-          merge-multiple: true
-
-      # The release may already exist: creating a release in GitHub's web UI
-      # also creates its tag, and that tag push is what started this run.
-      # In that case, attach the binaries to it and keep its title, notes and
-      # pre-release setting. Otherwise (a plain `git push` of a tag), create it.
-      - name: Publish binaries to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME exists; uploading binaries to it."
-            gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-          else
-            echo "Creating release $GITHUB_REF_NAME."
-            gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes
-          fi
-
-      # Point the Homebrew formula on main at this release, so `brew upgrade
-      # roz` picks it up. Pre-releases are left out. A push made with the
-      # workflow's token doesn't start another run.
-      - name: Check out main for the Homebrew formula
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: repo
-
-      - name: Update Homebrew formula
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          prerelease="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)"
-          if [ "$prerelease" = "true" ]; then
-            echo "$GITHUB_REF_NAME is a pre-release; leaving the formula alone."
-            exit 0
-          fi
-
-          repo/.github/scripts/update-formula.sh repo/Formula/roz.rb "$GITHUB_REF_NAME" dist
-          if git -C repo diff --quiet; then
-            echo "The formula already points at $GITHUB_REF_NAME."
-            exit 0
-          fi
-
-          git -C repo diff
-          git -C repo config user.name "github-actions[bot]"
-          git -C repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C repo commit -am "Point the Homebrew formula at $GITHUB_REF_NAME"
-          git -C repo push
