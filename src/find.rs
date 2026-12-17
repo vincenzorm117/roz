@@ -46,6 +46,16 @@ struct FoundEntry {
 /// `-d`/`--depth`) walks the tree, or with `options.by_size` (`-S`/`--size`),
 /// all at the end, largest first. Returns the exit code.
 pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
+    // [Step] Warn about a tag that's also a folder here, since 'roz find -d src work' probably meant 'roz -d src find work'
+    for tag in tags {
+        // [Case] If the tag names a folder in the current directory, say how to search in it, but keep going
+        if Path::new(tag).is_dir() {
+            print_error(&format!(
+                "find: '{tag}' is a directory here; to search in it, use 'roz -d {tag} find …'"
+            ));
+        }
+    }
+
     // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case; with no tags, every entry matches
     let wanted = lowercased(tags);
     let mut exit_code = 0;

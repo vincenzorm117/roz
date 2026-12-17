@@ -260,3 +260,18 @@ fn size_prints_every_match_sorted_by_size_across_levels_with_ties_in_the_walks_o
         "a/big.txt  work"
     );
 }
+
+#[test]
+fn warns_when_a_tag_is_also_a_folder_here_but_still_searches() {
+    // [Step] Make a folder named like the tag, and expect a warning on standard error and the search still run
+    let sandbox = Sandbox::new();
+    sandbox.folder("src", &[]);
+    sandbox.file("src/a.txt", &["src"]);
+    let result = sandbox.roz(&["find", "-t", "src"]);
+    assert_eq!(result.status, 0);
+    assert_eq!(
+        result.stderr,
+        "roz: find: 'src' is a directory here; to search in it, use 'roz -d src find …'\n"
+    );
+    assert_eq!(result.lines(), ["src/a.txt  src"]);
+}
