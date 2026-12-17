@@ -293,3 +293,42 @@ fn reports_a_folder_it_cant_read_keeps_going_and_exits_with_1() {
     assert_eq!(result.lines(), ["open.txt"]);
     assert_eq!(result.stderr, "roz: find: locked: Permission denied\n");
 }
+
+#[test]
+fn stops_quietly_when_the_reader_closes_the_pipe() {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    // [Step] Make more matches than a pipe holds, so roz is still writing when the reader goes away
+    let sandbox = Sandbox::new();
+    for index in 0..5000 {
+        sandbox.file(&format!("match-{index}.txt"), &["work"]);
+    }
+
+    // [Step] Start roz with its output in a pipe
+    let mut child = Command::new(env!("CARGO_BIN_EXE_roz"))
+        .args(["find", "work"])
+        .current_dir(&sandbox.path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    // [Step] Read a little, then close the reading end, as `head` does
+    let mut stdout = child.stdout.take().unwrap();
+    let mut start = [0u8; 16];
+    stdout.read_exact(&mut start).unwrap();
+    drop(stdout);
+    let mut stderr = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
+    let status = child.wait().unwrap();
+
+    // [Step] Expect roz to have exited 0 without printing an error
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(stderr, "");
+}
