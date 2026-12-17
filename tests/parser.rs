@@ -65,7 +65,7 @@ fn bare_tags_are_shorthand_for_ls() {
 fn ls_lets_a_command_keyword_be_a_tag() {
     // [Step] Expect `ls <keyword>` to read the keyword as a tag
     for keyword in [
-        "set", "rm", "tags", "clear", "find", "help", "version", "ls",
+        "set", "rm", "tags", "clear", "find", "search", "help", "version", "ls",
     ] {
         assert_eq!(list_tags(command(&["ls", keyword])), [keyword]);
     }
@@ -340,6 +340,44 @@ fn tags_takes_no_arguments() {
     assert_eq!(
         usage_error(&["tags", "-d", "x"]).as_deref(),
         Some("-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
+    );
+}
+
+// search
+
+#[test]
+fn search_reads_every_argument_as_a_tag() {
+    let cases: [&[&str]; 2] = [&["work"], &["work", "Needs review"]];
+    for tags in cases {
+        // [Step] Parse `search` with the tags, and expect them back in order
+        let words = [&["search"], tags].concat();
+        match command(&words) {
+            // [Case] A `search` command: check its tags
+            Command::Search { tags: parsed } => assert_eq!(parsed, tags),
+            // [Case] Anything else fails the test
+            other => panic!("expected search, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn search_needs_a_tag_and_takes_no_options() {
+    // [Step] Expect no tags, an option, and an empty tag to be usage errors
+    assert_eq!(
+        usage_error(&["search"]).as_deref(),
+        Some("search: no tags given (usage: roz search <tag> [<tag> ...])")
+    );
+    assert_eq!(
+        usage_error(&["search", "-t", "work"]).as_deref(),
+        Some("-t: unknown option")
+    );
+    assert_eq!(
+        usage_error(&["search", "work", "-a"]).as_deref(),
+        Some("-a: unknown option")
+    );
+    assert_eq!(
+        usage_error(&["search", ""]).as_deref(),
+        Some("empty argument")
     );
 }
 

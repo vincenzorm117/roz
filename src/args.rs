@@ -73,6 +73,10 @@ pub enum Command {
         options: FindOptions,
     },
 
+    /// `search <tag> [<tag> ...]`: ask Spotlight for every file on the computer
+    /// (or in the `-d` folder) with every tag.
+    Search { tags: Vec<String> },
+
     /// `help`, `-h` or `--help`: show the help text.
     Help,
 
@@ -171,7 +175,7 @@ pub fn parse_directory(arguments: &mut Arguments) -> Result<Option<String>, Usag
     Ok(Some(directory))
 }
 
-/// `command = help-command | version-command | find-command | set-command | rm-command | tags-command | clear-command | list-command ;`
+/// `command = help-command | version-command | find-command | search-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if arguments
@@ -194,6 +198,11 @@ pub fn parse_command(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Case] `find` starts a find command
     if arguments.first().is_some_and(|first| first == "find") {
         return parse_find(arguments);
+    }
+
+    // [Case] `search` starts a search command
+    if arguments.first().is_some_and(|first| first == "search") {
+        return parse_search(arguments);
     }
 
     // [Case] `set` starts a set command
@@ -303,6 +312,27 @@ pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
     let tags = parse_tags(arguments, "find", &find_flag_names())?;
 
     Ok(Command::Find { tags, options })
+}
+
+/// `search-command = "search" , tag , { tag } ;`
+///
+/// `search` takes no options, and needs at least one tag. To filter by a tag
+/// named `search`, use `roz ls search`.
+pub fn parse_search(arguments: &mut Arguments) -> Result<Command, UsageError> {
+    // [Step] Consume the `search` keyword
+    *arguments = &arguments[1..];
+
+    // [Step] Read every remaining argument as a tag
+    let tags = parse_tags(arguments, "search", &[])?;
+
+    // [Case] At least one tag is required, so the whole computer isn't listed
+    if tags.is_empty() {
+        return Err(UsageError::new(
+            "search: no tags given (usage: roz search <tag> [<tag> ...])",
+        ));
+    }
+
+    Ok(Command::Search { tags })
 }
 
 /// `set-command = "set" , file-word , { file-word } , "--" , tag-arg , { tag-arg } ;`

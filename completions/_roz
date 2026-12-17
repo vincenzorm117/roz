@@ -44,6 +44,7 @@ _roz() {
   local -a roz_commands=(
     'ls:list entries that have every tag (the default)'
     'find:search every folder below for entries that have every tag'
+    'search:search the whole computer with Spotlight for every tag'
     'tags:list every tag in use, with counts'
     'set:add tags to files'
     'rm:remove tags from files'
@@ -111,6 +112,10 @@ _roz() {
       if (( ${#${before:#-*}} == 0 )); then
         _roz_flags find_flags
       fi
+      _roz_tags $dir
+      ;;
+    search)
+      # [Case] search: tags only
       _roz_tags $dir
       ;;
     set|rm)
