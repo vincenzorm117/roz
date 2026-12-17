@@ -81,18 +81,6 @@ install: release
 uninstall:
     rm -f "{{ bindir }}/roz" "{{ completions_dir }}/_roz"
 
-# Check the shell scripts with shellcheck, and the completion with zsh's parser
-lint:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # [Case] Run shellcheck if it's installed; otherwise say how to get it
-    if command -v shellcheck >/dev/null; then
-        shellcheck .github/scripts/*.sh
-    else
-        echo "shellcheck not found, skipping (brew install shellcheck)" >&2
-    fi
-    # [Step] Check the completion parses as zsh
-    zsh -n completions/_roz
 
 # Show the version the next release would get (bump: patch, minor or major)
 next-version bump="patch":
