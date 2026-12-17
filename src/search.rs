@@ -1,5 +1,42 @@
 //! `roz search`: find tagged files anywhere with Spotlight.
 
+use crate::foundation::finder_order;
+use crate::output::{print_error, print_line};
+use crate::spotlight::{SpotlightError, spotlight_search};
+
+/// `roz search <tag> [<tag> ...]`: asks Spotlight for every file and folder on
+/// the computer that has every given tag, and prints their full paths in
+/// Finder's order. Tags match without regard to case, as in Finder. Only what
+/// Spotlight has indexed is found, as with `mdfind`. Returns the exit code.
+pub fn run_search(tags: &[String]) -> i32 {
+    // [Step] Build the Spotlight query that asks for every tag
+    let query = spotlight_query(tags);
+
+    // [Step] Run the search
+    let mut paths = match spotlight_search(&query) {
+        Ok(paths) => paths,
+        Err(SpotlightError::BadQuery) => {
+            // [Case] If Spotlight can't make sense of the query, report it and exit with an error
+            print_error(&format!(
+                "search: Spotlight couldn't read the query {query}"
+            ));
+            return 1;
+        }
+        Err(SpotlightError::SearchFailed) => {
+            // [Case] If the search can't run, as when Spotlight is turned off, report it and exit with an error
+            print_error("search: Spotlight search failed (is Spotlight indexing turned on?)");
+            return 1;
+        }
+    };
+
+    // [Step] Print the paths in Finder's order, so the output is the same on every run
+    paths.sort_by(|a, b| finder_order(a, b));
+    for path in &paths {
+        print_line(path);
+    }
+    0
+}
+
 /// The Spotlight query that matches an item with every one of `tags`, ignoring
 /// case, such as `kMDItemUserTags == "work"c && kMDItemUserTags == "urgent"c`.
 pub fn spotlight_query(tags: &[String]) -> String {
