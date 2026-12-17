@@ -168,3 +168,28 @@ fn hides_the_tags_by_default_and_with_capital_t_and_the_last_tags_flag_wins() {
         "roz: find: --no-tags must come before the tags (try 'roz find --no-tags <tag>')\n"
     );
 }
+
+#[test]
+fn all_includes_hidden_entries_and_searches_hidden_folders() {
+    // [Step] Search the tree, which has a tagged file in a hidden folder, with each spelling of -a
+    let sandbox = make_tree();
+    for flag in ["-a", "--all"] {
+        assert_eq!(
+            sandbox.roz(&["find", flag, "-t", "work"]).lines(),
+            [
+                "a  work",
+                "b.txt  work, urgent",
+                ".hidden/h.txt  work",
+                "c/z.txt  Work",
+                "a/deep/x.txt  work",
+            ],
+            "flag: {flag}"
+        );
+    }
+
+    // [Step] Expect -a with depth-first to list the hidden folder and its contents first
+    assert_eq!(
+        sandbox.roz(&["find", "-a", "-d"]).lines()[..2],
+        [".hidden", ".hidden/h.txt"]
+    );
+}

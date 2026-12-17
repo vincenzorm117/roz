@@ -107,6 +107,9 @@ pub struct FindOptions {
 
     /// `-t`/`--tags`: show each match's tags after its path. Off by default, or with `-T`/`--no-tags`.
     pub show_tags: bool,
+
+    /// `-a`/`--all`: include hidden entries, and search inside hidden folders.
+    pub all: bool,
 }
 
 /// The order `roz find` walks the tree in. Both find the same entries.
@@ -244,12 +247,13 @@ fn find_flag_names() -> Vec<&'static str> {
         DEPTH_FLAG_NAMES,
         TAGS_FLAG_NAMES,
         NO_TAGS_FLAG_NAMES,
+        ALL_FLAG_NAMES,
     ]
     .concat()
 }
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
 /// With no tags, every entry matches. The search is breadth-first and tags
@@ -272,6 +276,9 @@ pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if let Some(show_tags) = parse_tags_flag(arguments)? {
             // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide each match's tags
             options.show_tags = show_tags;
+        } else if parse_flag(arguments, ALL_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-a`/`--all`: include hidden entries and search hidden folders
+            options.all = true;
         } else {
             // [Case] Anything else starts the tags
             break;

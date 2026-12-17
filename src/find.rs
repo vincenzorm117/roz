@@ -31,7 +31,8 @@ struct FoundEntry {
 /// directory that has every given tag (or every entry, if no tags are given),
 /// as its relative path, followed by its tags if `options.show_tags`
 /// (`-t`/`--tags`). Tags match without regard to case. Hidden entries are
-/// skipped, and hidden folders not searched. Packages and symlinked folders
+/// skipped, and hidden folders not searched, unless `options.all`
+/// (`-a`/`--all`). Packages and symlinked folders
 /// aren't entered. Matches are printed as they're found, in the order
 /// `options.order` (`-b`/`--breadth` or `-d`/`--depth`) walks the tree.
 /// Returns the exit code.
@@ -42,7 +43,7 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
 
     // [Step] Start with the current directory's entries
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let Some(entries) = read_children(&root, None, &mut exit_code) else {
+    let Some(entries) = read_children(&root, None, options.all, &mut exit_code) else {
         // [Case] If the starting directory can't be read, there's nothing to search
         return exit_code;
     };
@@ -63,7 +64,8 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
 
 /// Walks the tree breadth-first from `entries`, the starting directory's
 /// entries: every entry one level down, then two levels down, and so on.
-/// Prints each entry that has every `wanted` tag. Uses a queue, so a whole
+/// Prints each entry that has every `wanted` tag, and searches hidden folders
+/// if `options.all`. Uses a queue, so a whole
 /// level is held at once.
 fn search_breadth_first(
     entries: Vec<FoundEntry>,
@@ -84,7 +86,8 @@ fn search_breadth_first(
 
         // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
         if entry.descends
-            && let Some(children) = read_children(&entry.location, Some(&entry.path), exit_code)
+            && let Some(children) =
+                read_children(&entry.location, Some(&entry.path), options.all, exit_code)
         {
             queue.extend(children);
         }
@@ -99,7 +102,8 @@ fn search_breadth_first(
 
 /// Walks the tree depth-first from `entries`, the starting directory's entries,
 /// in pre-order: a folder, then everything inside it, then its next sibling.
-/// Prints each entry that has every `wanted` tag. Uses a stack, so only the
+/// Prints each entry that has every `wanted` tag, and searches hidden folders
+/// if `options.all`. Uses a stack, so only the
 /// current path and its siblings are held.
 fn search_depth_first(
     entries: Vec<FoundEntry>,
@@ -116,7 +120,8 @@ fn search_depth_first(
 
         // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
         if entry.descends
-            && let Some(children) = read_children(&entry.location, Some(&entry.path), exit_code)
+            && let Some(children) =
+                read_children(&entry.location, Some(&entry.path), options.all, exit_code)
         {
             stack.extend(children.into_iter().rev());
         }
@@ -146,17 +151,18 @@ fn print_match(entry: &FoundEntry, options: &FindOptions) {
 }
 
 /// Reads the entries of the folder at `location`, in Finder's name order,
-/// skipping hidden ones. `path` is the folder's path relative to the starting
+/// skipping hidden ones unless `include_hidden`. `path` is the folder's path relative to the starting
 /// directory, or `None` for the starting directory itself. Returns `None`,
 /// after reporting why and setting `exit_code` to 1, if the folder can't be
 /// read. An entry whose details can't be read is reported and left out.
 fn read_children(
     location: &Path,
     path: Option<&str>,
+    include_hidden: bool,
     exit_code: &mut i32,
 ) -> Option<Vec<FoundEntry>> {
-    // [Step] List the folder, skipping hidden entries
-    let listing = match list_directory(location, false) {
+    // [Step] List the folder, skipping hidden entries unless asked not to
+    let listing = match list_directory(location, include_hidden) {
         Ok(listing) => listing,
         Err(error) => {
             // [Case] If the folder can't be read, such as for lack of permission, report it and skip it

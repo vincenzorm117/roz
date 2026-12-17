@@ -554,3 +554,32 @@ fn find_tags_flags_must_come_before_the_tags() {
         Some("find: -t must come before the tags (try 'roz find -t <tag>')")
     );
 }
+
+/// Checks that each of `cases`' flags, after `find` and followed by a tag,
+/// gives the expected value of the option `field` reads.
+fn check_find_flag(cases: &[(&[&str], bool)], field: fn(&FindOptions) -> bool) {
+    for (flags, expected) in cases {
+        // [Step] Parse the flags followed by a tag, and expect the tag and the chosen setting
+        let words = [&["find"][..], flags, &["work"]].concat();
+        let (tags, options) = find_parts(command(&words));
+        assert_eq!(tags, ["work"]);
+        assert_eq!(field(&options), *expected, "flags: {flags:?}");
+    }
+}
+
+#[test]
+fn find_all_includes_hidden_entries_in_either_spelling() {
+    check_find_flag(
+        &[
+            (&[], false),
+            (&["-a"], true),
+            (&["--all"], true),
+            (&["-d", "-a", "-t"], true),
+        ],
+        |options| options.all,
+    );
+    assert_eq!(
+        usage_error(&["find", "work", "-a"]).as_deref(),
+        Some("find: -a must come before the tags (try 'roz find -a <tag>')")
+    );
+}
