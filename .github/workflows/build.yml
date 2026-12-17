@@ -6,6 +6,13 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+  # release.yml calls this to build a release, passing the version to stamp
+  workflow_call:
+    inputs:
+      version:
+        description: The version to stamp into the binary, such as 1.3.0
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -33,9 +40,14 @@ jobs:
           xcodebuild -version
 
       - name: Stamp version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          # A tag build is the tag without its "v"; any other build is dev-<commit>
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          # A release.yml build uses the version it was given; a tag build is the
+          # tag without its "v"; any other build is dev-<commit>
+          if [[ -n "$INPUT_VERSION" ]]; then
+            version="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
             version="dev-${GITHUB_SHA::7}"
