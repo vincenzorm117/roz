@@ -405,6 +405,8 @@ swift build        # build a debug binary at .build/debug/roz
 swift test         # run the tests
 ```
 
+With [just](https://github.com/casey/just) installed (`brew install just`), the [justfile](justfile) wraps these and more. Run `just` to list the recipes, for example `just test`, `just run ls Work`, `just smoke` and `just install`.
+
 ### Releasing
 
 Every merge to `main` starts a release. The [Release workflow](.github/workflows/release.yml) waits for approval before it does anything: open the run in the Actions tab, choose **Review deployments**, and approve the `release` environment. It then picks the version, builds and tests both architectures, publishes a GitHub release with the binaries and checksums, and points the Homebrew formula at it.
