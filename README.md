@@ -404,3 +404,18 @@ roz: find: -b must come before the tags (try 'roz find -b <tag>')
 swift build        # build a debug binary at .build/debug/roz
 swift test         # run the tests
 ```
+
+### Releasing
+
+Every merge to `main` starts a release. The [Release workflow](.github/workflows/release.yml) waits for approval before it does anything: open the run in the Actions tab, choose **Review deployments**, and approve the `release` environment. It then picks the version, builds and tests both architectures, publishes a GitHub release with the binaries and checksums, and points the Homebrew formula at it.
+
+The version is the latest release tag, bumped by a keyword in any of the merged commit messages, including the PR title:
+
+| Keyword | Bump | Example |
+|---------|------|---------|
+| `[major]` | major | `v1.2.1` → `v2.0.0` |
+| `[minor]` | minor | `v1.2.1` → `v1.3.0` |
+| none | patch | `v1.2.1` → `v1.2.2` |
+| `[skip release]` | no release, and no approval asked for | |
+
+The biggest bump wins, and the run's name shows which one was picked (such as "Release (minor) for …") so you can check it before approving. To skip a release after merging, reject the approval instead.

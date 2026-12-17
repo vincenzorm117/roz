@@ -1,0 +1,125 @@
+name: Release
+
+# Every push to main (a merged PR) makes a release, once someone approves it.
+# The new version is the latest vX.Y.Z tag bumped by the keywords in the
+# pushed commit messages (the merge commit, the PR title and the PR's commits):
+#   [skip release]  no release, and no approval is asked for
+#   [major]         v1.2.1 -> v2.0.0
+#   [minor]         v1.2.1 -> v1.3.0
+#   (neither)       v1.2.1 -> v1.2.2, a patch release
+# The biggest bump wins. The run's name shows the bump, so the approver can
+# see what they're approving.
+run-name: "Release (${{ contains(toJSON(github.event.commits.*.message), '[skip release]') && 'skipped' || contains(toJSON(github.event.commits.*.message), '[major]') && 'major' || contains(toJSON(github.event.commits.*.message), '[minor]') && 'minor' || 'patch' }}) for ${{ github.sha }}"
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, and never cancel one that's waiting for approval or running
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The bump the keywords ask for; the same rule as run-name above
+  BUMP: ${{ contains(toJSON(github.event.commits.*.message), '[major]') && 'major' || contains(toJSON(github.event.commits.*.message), '[minor]') && 'minor' || 'patch' }}
+
+jobs:
+  # Nothing else runs until a reviewer of the `release` environment approves
+  # this job in the Actions tab. With [skip release], it's skipped, and so is
+  # everything after it.
+  approve:
+    name: Approve
+    if: ${{ !contains(toJSON(github.event.commits.*.message), '[skip release]') }}
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - run: echo "Approved a $BUMP release of $GITHUB_SHA."
+
+  version:
+    name: Pick version
+    needs: approve
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every tag, to find the latest release
+
+      - name: Bump the latest tag
+        id: next
+        run: |
+          # The newest vX.Y.Z tag, skipping any other tags; if there's none, it's empty and next-version.sh stops
+          latest="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          tag="$(.github/scripts/next-version.sh "$latest" "$BUMP")"
+          echo "${latest:-no release yet} + $BUMP -> $tag"
+
+          # A tag that already exists means this commit was released already
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists"
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    name: Release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: roz-macos-*
+          path: dist
+          merge-multiple: true
+
+      # Creating the release also creates its tag, on the commit that was approved
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/*.tar.gz dist/*.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes
+
+      # Point the Homebrew formula on main at this release, so `brew upgrade
+      # roz` picks it up. A push made with the workflow's token doesn't start
+      # another run, and [skip release] keeps it from releasing even if it did.
+      - name: Check out main for the Homebrew formula
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo
+
+      - name: Update Homebrew formula
+        run: |
+          repo/.github/scripts/update-formula.sh repo/Formula/roz.rb "$TAG" dist
+          if git -C repo diff --quiet; then
+            echo "The formula already points at $TAG."
+            exit 0
+          fi
+
+          git -C repo diff
+          git -C repo config user.name "github-actions[bot]"
+          git -C repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C repo commit -am "Point the Homebrew formula at $TAG [skip release]"
+          git -C repo push
