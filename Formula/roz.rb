@@ -11,11 +11,11 @@ class Roz < Formula
   homepage "https://github.com/vincenzorm117/roz"
 
   if Hardware::CPU.arm?
-    url "https://github.com/vincenzorm117/roz/releases/download/v1.2.1/roz-1.2.1-macos-arm64.tar.gz"
-    sha256 "3384658f61d8227c6da3980b0e922354514d58cb199fa81b3c6c4274db110615"
+    url "https://github.com/vincenzorm117/roz/releases/download/v1.3.0/roz-1.3.0-macos-arm64.tar.gz"
+    sha256 "7406c56f4338899c49a7f1f743e824803da860b78b4b69eb3af5f8f91617cb94"
   else
-    url "https://github.com/vincenzorm117/roz/releases/download/v1.2.1/roz-1.2.1-macos-x86_64.tar.gz"
-    sha256 "69136926cf36319b17b14dde6f4e1a88b594069f6cff6f577388fb9506db0b79"
+    url "https://github.com/vincenzorm117/roz/releases/download/v1.3.0/roz-1.3.0-macos-x86_64.tar.gz"
+    sha256 "f1bd15be645f52e3da1fabb82655ddaf15b80eac8ec9988ef09adae67859e88f"
   end
 
   depends_on macos: :ventura
