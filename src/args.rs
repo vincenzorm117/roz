@@ -110,6 +110,9 @@ pub struct FindOptions {
 
     /// `-a`/`--all`: include hidden entries, and search inside hidden folders.
     pub all: bool,
+
+    /// `-p`/`--slash`: add `/` after each folder's path.
+    pub slash: bool,
 }
 
 /// The order `roz find` walks the tree in. Both find the same entries.
@@ -248,12 +251,13 @@ fn find_flag_names() -> Vec<&'static str> {
         TAGS_FLAG_NAMES,
         NO_TAGS_FLAG_NAMES,
         ALL_FLAG_NAMES,
+        SLASH_FLAG_NAMES,
     ]
     .concat()
 }
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option | "-a" | "--all" ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
 /// With no tags, every entry matches. The search is breadth-first and tags
@@ -279,6 +283,9 @@ pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, ALL_FLAG_NAMES, false)?.is_some() {
             // [Case] `-a`/`--all`: include hidden entries and search hidden folders
             options.all = true;
+        } else if parse_flag(arguments, SLASH_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-p`/`--slash`: add `/` after folder paths
+            options.slash = true;
         } else {
             // [Case] Anything else starts the tags
             break;

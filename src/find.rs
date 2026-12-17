@@ -25,6 +25,10 @@ struct FoundEntry {
     /// Whether to look inside the entry: true for a real folder, false for a
     /// file, a package (such as an `.app`) or a symlink.
     descends: bool,
+
+    /// Whether the entry is a folder, for `-p`: true for a real folder or a
+    /// package, false for a file or a symlink (even to a folder), as with `ls -p`.
+    is_folder: bool,
 }
 
 /// `roz find [<tag> ...]`: prints every entry at any depth below the current
@@ -32,7 +36,8 @@ struct FoundEntry {
 /// as its relative path, followed by its tags if `options.show_tags`
 /// (`-t`/`--tags`). Tags match without regard to case. Hidden entries are
 /// skipped, and hidden folders not searched, unless `options.all`
-/// (`-a`/`--all`). Packages and symlinked folders
+/// (`-a`/`--all`). Folder paths end in `/` with `options.slash`
+/// (`-p`/`--slash`). Packages and symlinked folders
 /// aren't entered. Matches are printed as they're found, in the order
 /// `options.order` (`-b`/`--breadth` or `-d`/`--depth`) walks the tree.
 /// Returns the exit code.
@@ -137,16 +142,25 @@ fn print_if_match(entry: &FoundEntry, wanted: &HashSet<String>, options: &FindOp
     }
 }
 
-/// Prints a match as its path, or with `options.show_tags`, as its path, two
-/// spaces, and its tags. Matches are printed one at a time, so the tags aren't
+/// Prints a match as its path (with `/` after a folder's, with
+/// `options.slash`), or with `options.show_tags`, as its path, two spaces, and
+/// its tags. Matches are printed one at a time, so the tags aren't
 /// lined up in a column.
 fn print_match(entry: &FoundEntry, options: &FindOptions) {
+    // [Step] Add `/` after a folder's path with `-p`/`--slash`
+    let slash = if options.slash && entry.is_folder {
+        "/"
+    } else {
+        ""
+    };
+    let path = format!("{}{slash}", entry.path);
+
     if !options.show_tags || entry.tags.is_empty() {
         // [Case] If tags are hidden or the entry has none, print just its path, with no trailing spaces
-        print_line(&entry.path);
+        print_line(&path);
     } else {
         // [Case] Otherwise, print its path and its tags
-        print_line(&format!("{}  {}", entry.path, entry.tags.join(", ")));
+        print_line(&format!("{path}  {}", entry.tags.join(", ")));
     }
 }
 
@@ -179,7 +193,7 @@ fn read_children(
 
     let mut children = Vec::new();
 
-    // [Step] Keep each entry's tags and whether to look inside it
+    // [Step] Keep each entry's tags, kind, and whether to look inside it
     for result in listing {
         match result {
             Ok(entry) => {
@@ -188,6 +202,7 @@ fn read_children(
                     location: location.join(&entry.name),
                     path: child_path(&entry.name),
                     descends: is_folder && !entry.is_package,
+                    is_folder,
                     tags: entry.tags,
                     name: entry.name,
                 });

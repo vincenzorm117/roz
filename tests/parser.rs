@@ -583,3 +583,20 @@ fn find_all_includes_hidden_entries_in_either_spelling() {
         Some("find: -a must come before the tags (try 'roz find -a <tag>')")
     );
 }
+
+#[test]
+fn find_slash_adds_slashes_in_either_spelling() {
+    check_find_flag(
+        &[
+            (&[], false),
+            (&["-p"], true),
+            (&["--slash"], true),
+            (&["-d", "-p", "-a"], true),
+        ],
+        |options| options.slash,
+    );
+    assert_eq!(
+        usage_error(&["find", "work", "--slash"]).as_deref(),
+        Some("find: --slash must come before the tags (try 'roz find --slash <tag>')")
+    );
+}

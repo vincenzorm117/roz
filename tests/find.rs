@@ -193,3 +193,30 @@ fn all_includes_hidden_entries_and_searches_hidden_folders() {
         [".hidden", ".hidden/h.txt"]
     );
 }
+
+#[test]
+fn slash_marks_folders_at_every_depth_but_not_files() {
+    // [Step] Search the tree with each spelling of -p, and expect slashes on the folders only
+    let sandbox = make_tree();
+    for flag in ["-p", "--slash"] {
+        assert_eq!(
+            sandbox.roz(&["find", flag]).lines(),
+            [
+                "a/",
+                "b.txt",
+                "c/",
+                "a/deep/",
+                "a/y.txt",
+                "c/z.txt",
+                "a/deep/x.txt"
+            ],
+            "flag: {flag}"
+        );
+    }
+
+    // [Step] Expect the slash to come before the tags
+    assert_eq!(
+        sandbox.roz(&["find", "-p", "-t", "work"]).lines()[0],
+        "a/  work"
+    );
+}
