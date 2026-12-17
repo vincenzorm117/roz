@@ -21,17 +21,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x86_64]
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
     env:
       ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.target }}
+      # Build for the oldest macOS roz supports (Ventura), as the formula promises
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add "$TARGET"
+
       - name: Show toolchain
         run: |
-          swift --version
+          rustc --version
+          cargo --version
           xcodebuild -version
 
+      # roz reads ROZ_VERSION when it's compiled (src/version.rs); without it, a build says "dev"
       - name: Stamp version
         run: |
           # A tag build is the tag without its "v"; any other build is dev-<commit>
@@ -41,22 +56,20 @@ jobs:
             version="dev-${GITHUB_SHA::7}"
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          sed -i '' "s/^let rozVersion = .*/let rozVersion = \"$version\"/" Sources/roz/Version.swift
-          grep -q "^let rozVersion = \"$version\"$" Sources/roz/Version.swift || {
-            echo "::error::couldn't stamp the version into Sources/roz/Version.swift"
-            exit 1
-          }
+          echo "ROZ_VERSION=$version" >> "$GITHUB_ENV"
 
       # The tests run the native build, so run them once, on the arm64 runner
       - name: Test
         if: matrix.arch == 'arm64'
-        run: swift test
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
 
       - name: Build
-        run: swift build -c release --arch "$ARCH"
+        run: cargo build --release --locked --target "$TARGET"
 
       - name: Locate binary
-        run: echo "BIN=$(swift build -c release --arch "$ARCH" --show-bin-path)/roz" >> "$GITHUB_ENV"
+        run: echo "BIN=$PWD/target/$TARGET/release/roz" >> "$GITHUB_ENV"
 
       - name: Check architecture
         run: |
