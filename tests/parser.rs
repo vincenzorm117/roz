@@ -525,3 +525,32 @@ fn directory_before_find_is_still_the_directory() {
     assert_eq!(tags, ["work"]);
     assert_eq!(options.order, SearchOrder::DepthFirst);
 }
+
+#[test]
+fn find_hides_tags_by_default_and_its_tags_flags_mix_with_the_order_flags() {
+    use SearchOrder::{BreadthFirst, DepthFirst};
+    let cases: [(&[&str], bool, SearchOrder); 6] = [
+        (&[], false, BreadthFirst),
+        (&["-t"], true, BreadthFirst),
+        (&["--tags", "-d"], true, DepthFirst),
+        (&["-d", "-T"], false, DepthFirst),
+        (&["-t", "-b", "--no-tags"], false, BreadthFirst),
+        (&["-T", "-d", "-t"], true, DepthFirst),
+    ];
+    for (flags, expected, expected_order) in cases {
+        // [Step] Parse the flags followed by a tag, and expect the chosen setting and order
+        let words = [&["find"][..], flags, &["work"]].concat();
+        let (tags, options) = find_parts(command(&words));
+        assert_eq!(tags, ["work"]);
+        assert_eq!(options.show_tags, expected, "flags: {flags:?}");
+        assert_eq!(options.order, expected_order, "flags: {flags:?}");
+    }
+}
+
+#[test]
+fn find_tags_flags_must_come_before_the_tags() {
+    assert_eq!(
+        usage_error(&["find", "work", "-t"]).as_deref(),
+        Some("find: -t must come before the tags (try 'roz find -t <tag>')")
+    );
+}

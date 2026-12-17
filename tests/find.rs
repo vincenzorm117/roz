@@ -104,3 +104,67 @@ fn doesnt_follow_symlinked_folders_or_enter_packages() {
     // [Step] Expect only the real file, once
     assert_eq!(sandbox.roz(&["find", "work"]).lines(), ["real/x.txt"]);
 }
+
+#[test]
+fn t_shows_each_matchs_tags_after_its_path() {
+    // [Step] Search with tags shown, and expect untagged entries as just their path
+    let sandbox = make_tree();
+    assert_eq!(
+        sandbox.roz(&["find", "-t"]).lines(),
+        [
+            "a  work",
+            "b.txt  work, urgent",
+            "c",
+            "a/deep",
+            "a/y.txt",
+            "c/z.txt  Work",
+            "a/deep/x.txt  work",
+        ]
+    );
+    assert_eq!(
+        sandbox.roz(&["find", "-t", "WORK", "urgent"]).lines(),
+        ["b.txt  work, urgent"]
+    );
+    assert_eq!(
+        sandbox.roz(&["find", "-d", "-t", "work"]).lines(),
+        [
+            "a  work",
+            "a/deep/x.txt  work",
+            "b.txt  work, urgent",
+            "c/z.txt  Work"
+        ]
+    );
+}
+
+#[test]
+fn hides_the_tags_by_default_and_with_capital_t_and_the_last_tags_flag_wins() {
+    // [Step] Expect just the paths by default, with -T or --no-tags, and when -T comes last, mixed with an order flag
+    let sandbox = make_tree();
+    for flags in [&[][..], &["-T"], &["--no-tags"], &["-t", "-d", "-T"]] {
+        let expected = if flags.contains(&"-d") {
+            ["a", "a/deep/x.txt", "b.txt", "c/z.txt"]
+        } else {
+            ["a", "b.txt", "c/z.txt", "a/deep/x.txt"]
+        };
+        let words = [&["find"][..], flags, &["work"]].concat();
+        assert_eq!(sandbox.roz(&words).lines(), expected, "flags: {flags:?}");
+    }
+
+    // [Step] Expect the tags with --tags, and when -t comes last
+    for flags in [&["--tags"][..], &["-T", "-b", "-t"]] {
+        let words = [&["find"][..], flags, &["urgent"]].concat();
+        assert_eq!(
+            sandbox.roz(&words).lines(),
+            ["b.txt  work, urgent"],
+            "flags: {flags:?}"
+        );
+    }
+
+    // [Step] Expect a tags flag after a tag to be a usage error
+    let misplaced = sandbox.roz(&["find", "work", "--no-tags"]);
+    assert_eq!(misplaced.status, 2);
+    assert_eq!(
+        misplaced.stderr,
+        "roz: find: --no-tags must come before the tags (try 'roz find --no-tags <tag>')\n"
+    );
+}

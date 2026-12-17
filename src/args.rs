@@ -104,6 +104,9 @@ pub struct ListOptions {
 pub struct FindOptions {
     /// `-b`/`--breadth` (the default) or `-d`/`--depth`: the order to walk the tree in.
     pub order: SearchOrder,
+
+    /// `-t`/`--tags`: show each match's tags after its path. Off by default, or with `-T`/`--no-tags`.
+    pub show_tags: bool,
 }
 
 /// The order `roz find` walks the tree in. Both find the same entries.
@@ -236,16 +239,22 @@ const DEPTH_FLAG_NAMES: &[&str] = &["-d", "--depth"];
 
 /// Every flag `find` takes, so one after a tag can be reported as out of place.
 fn find_flag_names() -> Vec<&'static str> {
-    [BREADTH_FLAG_NAMES, DEPTH_FLAG_NAMES].concat()
+    [
+        BREADTH_FLAG_NAMES,
+        DEPTH_FLAG_NAMES,
+        TAGS_FLAG_NAMES,
+        NO_TAGS_FLAG_NAMES,
+    ]
+    .concat()
 }
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option ;`
+/// `find-option = order-option | tags-option ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
-/// With no tags, every entry matches. The search is breadth-first unless a
-/// flag says otherwise, and hidden entries are skipped. The flags come before
-/// the tags, and the last one wins. After `find`, `-d` means `--depth`;
+/// With no tags, every entry matches. The search is breadth-first and tags
+/// are hidden unless a flag says otherwise, and hidden entries are skipped.
+/// The flags come before the tags, in any order, and the last of each kind wins. After `find`, `-d` means `--depth`;
 /// `--dir` is still an error. To filter by a tag named `find`, use `roz ls find`.
 pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
     // [Step] Consume the `find` keyword
@@ -260,6 +269,9 @@ pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, DEPTH_FLAG_NAMES, false)?.is_some() {
             // [Case] `-d`/`--depth`: search depth-first
             options.order = SearchOrder::DepthFirst;
+        } else if let Some(show_tags) = parse_tags_flag(arguments)? {
+            // [Case] `-t`/`--tags` or `-T`/`--no-tags`: show or hide each match's tags
+            options.show_tags = show_tags;
         } else {
             // [Case] Anything else starts the tags
             break;
@@ -408,7 +420,7 @@ fn list_flag_names() -> Vec<&'static str> {
     .concat()
 }
 
-/// The names of `ls`'s show-tags and hide-tags flags.
+/// The names of `ls`'s and `find`'s show-tags and hide-tags flags.
 const TAGS_FLAG_NAMES: &[&str] = &["-t", "--tags"];
 const NO_TAGS_FLAG_NAMES: &[&str] = &["-T", "--no-tags"];
 

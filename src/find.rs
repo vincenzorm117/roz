@@ -29,7 +29,8 @@ struct FoundEntry {
 
 /// `roz find [<tag> ...]`: prints every entry at any depth below the current
 /// directory that has every given tag (or every entry, if no tags are given),
-/// as its relative path. Tags match without regard to case. Hidden entries are
+/// as its relative path, followed by its tags if `options.show_tags`
+/// (`-t`/`--tags`). Tags match without regard to case. Hidden entries are
 /// skipped, and hidden folders not searched. Packages and symlinked folders
 /// aren't entered. Matches are printed as they're found, in the order
 /// `options.order` (`-b`/`--breadth` or `-d`/`--depth`) walks the tree.
@@ -49,9 +50,11 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
     // [Step] Walk the tree in the chosen order, printing each match as soon as it's found
     match options.order {
         // [Case] `-b`/`--breadth`, the default: each level before the next
-        SearchOrder::BreadthFirst => search_breadth_first(entries, &wanted, &mut exit_code),
+        SearchOrder::BreadthFirst => {
+            search_breadth_first(entries, &wanted, options, &mut exit_code)
+        }
         // [Case] `-d`/`--depth`: each folder's contents right after it
-        SearchOrder::DepthFirst => search_depth_first(entries, &wanted, &mut exit_code),
+        SearchOrder::DepthFirst => search_depth_first(entries, &wanted, options, &mut exit_code),
     }
 
     // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
@@ -62,7 +65,12 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
 /// entries: every entry one level down, then two levels down, and so on.
 /// Prints each entry that has every `wanted` tag. Uses a queue, so a whole
 /// level is held at once.
-fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit_code: &mut i32) {
+fn search_breadth_first(
+    entries: Vec<FoundEntry>,
+    wanted: &HashSet<String>,
+    options: &FindOptions,
+    exit_code: &mut i32,
+) {
     // [Step] Queue the starting entries in name order; `next` is the front of the queue
     let mut queue = entries;
     let mut next = 0;
@@ -72,7 +80,7 @@ fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit
         let entry = &queue[next];
         next += 1;
 
-        print_if_match(entry, wanted);
+        print_if_match(entry, wanted, options);
 
         // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
         if entry.descends
@@ -93,13 +101,18 @@ fn search_breadth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit
 /// in pre-order: a folder, then everything inside it, then its next sibling.
 /// Prints each entry that has every `wanted` tag. Uses a stack, so only the
 /// current path and its siblings are held.
-fn search_depth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit_code: &mut i32) {
+fn search_depth_first(
+    entries: Vec<FoundEntry>,
+    wanted: &HashSet<String>,
+    options: &FindOptions,
+    exit_code: &mut i32,
+) {
     // [Step] Push the starting entries reversed, so the first name is on top
     let mut stack: Vec<FoundEntry> = entries.into_iter().rev().collect();
 
     // [Step] Visit the top entry until the stack is empty
     while let Some(entry) = stack.pop() {
-        print_if_match(&entry, wanted);
+        print_if_match(&entry, wanted, options);
 
         // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
         if entry.descends
@@ -110,12 +123,25 @@ fn search_depth_first(entries: Vec<FoundEntry>, wanted: &HashSet<String>, exit_c
     }
 }
 
-/// Prints `entry`'s path if it has every `wanted` tag (lowercased), ignoring
-/// case. An empty `wanted` matches every entry.
-fn print_if_match(entry: &FoundEntry, wanted: &HashSet<String>) {
+/// Prints `entry` if it has every `wanted` tag (lowercased), ignoring case.
+/// An empty `wanted` matches every entry.
+fn print_if_match(entry: &FoundEntry, wanted: &HashSet<String>, options: &FindOptions) {
     // [Case] If the entry has every wanted tag, print it
     if has_every_tag(&entry.tags, wanted) {
+        print_match(entry, options);
+    }
+}
+
+/// Prints a match as its path, or with `options.show_tags`, as its path, two
+/// spaces, and its tags. Matches are printed one at a time, so the tags aren't
+/// lined up in a column.
+fn print_match(entry: &FoundEntry, options: &FindOptions) {
+    if !options.show_tags || entry.tags.is_empty() {
+        // [Case] If tags are hidden or the entry has none, print just its path, with no trailing spaces
         print_line(&entry.path);
+    } else {
+        // [Case] Otherwise, print its path and its tags
+        print_line(&format!("{}  {}", entry.path, entry.tags.join(", ")));
     }
 }
 
