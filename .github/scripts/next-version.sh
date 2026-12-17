@@ -2,7 +2,7 @@
 # Prints the tag that follows a release tag, bumped by major, minor or patch.
 #
 # Usage: next-version.sh <latest tag> <bump>
-#   <latest tag>  the newest release tag, such as v1.2.1, or "" if there is none
+#   <latest tag>  the newest release tag, in the form vMAJOR.MINOR.PATCH, such as v1.2.1
 #   <bump>        major, minor or patch
 #
 # Examples: v1.2.1 major -> v2.0.0, v1.2.1 minor -> v1.3.0, v1.2.1 patch -> v1.2.2
@@ -11,12 +11,7 @@ set -euo pipefail
 latest="$1"
 bump="$2"
 
-# [Case] With no release yet, count up from v0.0.0
-if [[ -z "$latest" ]]; then
-  latest="v0.0.0"
-fi
-
-# [Case] A tag that isn't vMAJOR.MINOR.PATCH can't be bumped; stop
+# [Case] A tag that isn't vMAJOR.MINOR.PATCH, including an empty one, can't be bumped; stop
 if [[ ! "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
   echo "next-version: '$latest' isn't a tag like v1.2.3" >&2
   exit 1
