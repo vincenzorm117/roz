@@ -9,13 +9,15 @@ completions_dir := env("ROZ_COMPLETIONS_DIR", home_directory() / ".zsh/completio
 default:
     @just --list --unsorted
 
-# Build a debug binary at .build/debug/roz
+# Build a debug binary and print where it is
 build:
     swift build
+    @echo "Built $(swift build --show-bin-path)/roz"
 
-# Build an optimized binary at .build/release/roz
+# Build an optimized binary and print where it is
 release:
     swift build -c release
+    @echo "Built $(swift build -c release --show-bin-path)/roz"
 
 # Run the tests, optionally only those matching a filter (e.g. `just test ListCommand`)
 test filter="":
@@ -71,7 +73,7 @@ smoke: release
 # Install the release build to $PREFIX/bin (default /usr/local) and the zsh completion to ~/.zsh/completions
 install: release
     mkdir -p "{{ bindir }}" "{{ completions_dir }}"
-    install -m 755 .build/release/roz "{{ bindir }}/roz"
+    install -m 755 "$(swift build -c release --show-bin-path)/roz" "{{ bindir }}/roz"
     install -m 644 completions/_roz "{{ completions_dir }}/_roz"
     @echo "Installed {{ bindir }}/roz and {{ completions_dir }}/_roz"
 
