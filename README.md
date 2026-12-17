@@ -100,6 +100,7 @@ fpath=(~/.zsh/completions $fpath)
 ```
 roz [-d <dir>] [ls] [-a] [-p] [-r] [-S] [-t | -T] [<tag> ...]
 roz [-d <dir>] find [-b | -d] [-a] [-p] [-S] [-t | -T] [<tag> ...]
+roz [-d <dir>] search <tag> [<tag> ...]
 roz [-d <dir>] tags
 roz [-d <dir>] set <file> [<file> ...] -- <tag> [<tag> ...]
 roz [-d <dir>] rm <file> [<file> ...] -- <tag> [<tag> ...]
@@ -277,6 +278,33 @@ Projects/site/index.html
 ```
 
 `find` doesn't look inside packages (such as `.app` bundles) or symlinked folders. Without `-S`, matches print as they're found, so `roz find Work | head` stops as soon as it has enough.
+
+### `search`: search the whole computer
+
+`roz search` asks Spotlight for every file and folder on your Mac that has every given tag, wherever it is, and prints their full paths in Finder's order. It's the same search as `mdfind 'kMDItemUserTags == "Work"c'`, done through Spotlight's own API, so it's fast even across your whole disk.
+
+```
+$ roz search Work
+/Users/you/Documents/budget.xlsx
+/Users/you/Documents/Projects
+/Users/you/Documents/Projects/roz/spec.md
+/Users/you/Documents/Projects/site/index.html
+/Users/you/Documents/report.pdf
+
+$ roz search work urgent
+/Users/you/Documents/budget.xlsx
+/Users/you/Documents/report.pdf
+```
+
+With `-d`, Spotlight searches only that folder and the folders inside it, as `mdfind -onlyin` does. The paths are still printed in full:
+
+```
+$ roz -d ~/Documents/Projects search work
+/Users/you/Documents/Projects/roz/spec.md
+/Users/you/Documents/Projects/site/index.html
+```
+
+`search` needs at least one tag and takes no flags. Because it relies on Spotlight's index, it only finds what Spotlight has indexed: folders you've excluded in System Settings, and places Spotlight skips such as `/tmp`, aren't searched, and a tag you've just added can take a moment to show up.
 
 ### `tags`: list every tag in use
 

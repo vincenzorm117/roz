@@ -51,6 +51,10 @@ enum Command {
     /// `find [<option> ...] [<tag> ...]`: search the whole tree for entries with
     /// every tag, or list every entry, as `options` say.
     case find(tags: [String], options: FindOptions)
+
+    /// `search <tag> [<tag> ...]`: ask Spotlight for every file on the computer
+    /// (or in the `-d` folder) with every tag.
+    case search(tags: [String])
 }
 
 /// How `roz ls` lists entries, as set by its flags.
@@ -171,7 +175,7 @@ func parseFlag(_ arguments: inout ArraySlice<String>, names: [String], takesValu
     return Flag(name: name, value: value)
 }
 
-/// `command = help-command | version-command | find-command | set-command | rm-command | tags-command | clear-command | list-command ;`
+/// `command = help-command | version-command | find-command | search-command | set-command | rm-command | tags-command | clear-command | list-command ;`
 func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] `help`, `-h` or `--help` asks for the help text
     if let first = arguments.first, helpNames.contains(first) {
@@ -188,6 +192,11 @@ func parseCommand(_ arguments: inout ArraySlice<String>) throws -> Command {
     // [Case] `find` starts a find command
     if arguments.first == "find" {
         return try parseFind(&arguments)
+    }
+
+    // [Case] `search` starts a search command
+    if arguments.first == "search" {
+        return try parseSearch(&arguments)
     }
 
     // [Case] `set` starts a set command
@@ -303,6 +312,25 @@ func parseFind(_ arguments: inout ArraySlice<String>) throws -> Command {
     let tags = try parseTags(&arguments, command: "find", flagNames: findFlagNames)
 
     return .find(tags: tags, options: options)
+}
+
+/// `search-command = "search" , tag , { tag } ;`
+///
+/// `search` takes no options, and needs at least one tag. To filter by a tag
+/// named `search`, use `roz ls search`.
+func parseSearch(_ arguments: inout ArraySlice<String>) throws -> Command {
+    // [Step] Consume the `search` keyword
+    arguments.removeFirst()
+
+    // [Step] Read every remaining argument as a tag
+    let tags = try parseTags(&arguments, command: "search", flagNames: [])
+
+    // [Case] At least one tag is required, so the whole computer isn't listed
+    if tags.isEmpty {
+        throw UsageError(message: "search: no tags given (usage: roz search <tag> [<tag> ...])")
+    }
+
+    return .search(tags: tags)
 }
 
 /// `tags-option = "-t" | "--tags" | "-T" | "--no-tags" ;`

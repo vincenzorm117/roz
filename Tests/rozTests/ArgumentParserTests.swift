@@ -55,7 +55,7 @@ struct ArgumentParserTests {
         #expect(tags == arguments.filter { $0 != "ls" })
     }
 
-    @Test("ls lets a command keyword be used as a tag", arguments: ["set", "rm", "tags", "clear", "find", "help", "version", "ls"])
+    @Test("ls lets a command keyword be used as a tag", arguments: ["set", "rm", "tags", "clear", "find", "search", "help", "version", "ls"])
     func listKeywordTag(keyword: String) throws {
         // [Step] Parse `ls <keyword>`, and expect the keyword to be read as a tag
         guard case .list(let tags, _) = try command(["ls", keyword]) else {
@@ -385,6 +385,27 @@ struct ArgumentParserTests {
         #expect(usageError(["find", "--dir", "x", "work"]) == "-d/--dir must come right after 'roz' (try 'roz -d <dir> ls <tag>')")
         #expect(usageError(["find", "-x"]) == "-x: unknown option")
         #expect(usageError(["find", ""]) == "empty argument")
+    }
+
+    // MARK: search
+
+    @Test("search reads every argument as a tag", arguments: [["work"], ["work", "Needs review"]])
+    func search(tags: [String]) throws {
+        // [Step] Parse `search` with the tags, and expect them back in order
+        guard case .search(let parsed) = try command(["search"] + tags) else {
+            Issue.record("expected .search")
+            return
+        }
+        #expect(parsed == tags)
+    }
+
+    @Test("search needs a tag, and takes no options")
+    func searchErrors() {
+        // [Step] Expect no tags, an option, and an empty tag to be usage errors
+        #expect(usageError(["search"]) == "search: no tags given (usage: roz search <tag> [<tag> ...])")
+        #expect(usageError(["search", "-t", "work"]) == "-t: unknown option")
+        #expect(usageError(["search", "work", "-a"]) == "-a: unknown option")
+        #expect(usageError(["search", ""]) == "empty argument")
     }
 
     // MARK: set and rm
