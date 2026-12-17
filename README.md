@@ -1,6 +1,6 @@
 # Roz
 
-Roz is a command-line tool for macOS, written in Swift, for working with Finder tags from the terminal.
+Roz is a command-line tool for macOS, written in Rust, for working with Finder tags from the terminal.
 
 Finder tags are a handy way to organize files, but they're mostly hidden from the command line. Roz brings them to the terminal: it lists files and folders together with their tags, searches a whole folder tree by tag, and adds and removes tags without opening Finder.
 
@@ -15,7 +15,7 @@ report.pdf   Work, Urgent
 ## Requirements
 
 - macOS 13 (Ventura) or later, on Apple silicon or Intel.
-- To build from source: Xcode 16 or later, or the matching Command Line Tools (Swift 6).
+- To build from source: Rust 1.88 or later (install it with [rustup](https://rustup.rs)), and the Xcode Command Line Tools (`xcode-select --install`).
 
 ## Install
 
@@ -63,9 +63,9 @@ xattr -d com.apple.quarantine roz
 ```sh
 git clone https://github.com/vincenzorm117/roz.git
 cd roz
-swift build -c release
+cargo build --release
 sudo mkdir -p /usr/local/bin
-sudo install -m 755 .build/release/roz /usr/local/bin/roz
+sudo install -m 755 target/release/roz /usr/local/bin/roz
 ```
 
 A build from source reports its version as `dev`.
@@ -373,6 +373,7 @@ roz: find: -b must come before the tags (try 'roz find -b <tag>')
 ## Development
 
 ```sh
-swift build        # build a debug binary at .build/debug/roz
-swift test         # run the tests
+cargo build        # build a debug binary at target/debug/roz
+cargo test         # run the tests
+cargo clippy       # check the code for common mistakes
 ```
