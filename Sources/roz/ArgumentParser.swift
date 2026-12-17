@@ -52,7 +52,8 @@ enum Command {
     /// every tag, or list every entry, as `options` say.
     case find(tags: [String], options: FindOptions)
 
-    /// `search <tag> [<tag> ...]`: ask Spotlight for every file on the computer with every tag.
+    /// `search <tag> [<tag> ...]`: ask Spotlight for every file on the computer
+    /// (or in the `-d` folder) with every tag.
     case search(tags: [String])
 }
 

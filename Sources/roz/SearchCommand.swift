@@ -1,11 +1,13 @@
 import CoreServices
 import Foundation
 
-/// `roz search <tag> [<tag> ...]`: asks Spotlight for every file and folder on
-/// the computer that has every given tag, and prints their full paths in
-/// Finder's order. Tags match without regard to case, as in Finder. Only what
-/// Spotlight has indexed is found, as with `mdfind`. Returns the exit code.
-func runSearch(tags: [String]) -> Int32 {
+/// `roz [-d <dir>] search <tag> [<tag> ...]`: asks Spotlight for every file and
+/// folder on the computer (or, if `onlyInWorkingDirectory`, below the working
+/// directory, as with `mdfind -onlyin`) that has every given tag, and prints
+/// their full paths in Finder's order. Tags match without regard to case, as in
+/// Finder. Only what Spotlight has indexed is found, as with `mdfind`. Returns
+/// the exit code.
+func runSearch(tags: [String], onlyInWorkingDirectory: Bool) -> Int32 {
     // [Step] Build the Spotlight query that asks for every tag
     let queryString = spotlightQuery(forTags: tags)
 
@@ -13,6 +15,11 @@ func runSearch(tags: [String]) -> Int32 {
     guard let query = MDQueryCreate(kCFAllocatorDefault, queryString as CFString, nil, nil) else {
         printError("search: Spotlight couldn't read the query \(queryString)")
         return 1
+    }
+
+    // [Case] With `-d`, search only below the working directory, which is the `-d` folder by now
+    if onlyInWorkingDirectory {
+        MDQuerySetSearchScope(query, [FileManager.default.currentDirectoryPath] as CFArray, 0)
     }
 
     // [Case] If the search can't run, as when Spotlight is turned off, report it and exit with an error
