@@ -220,3 +220,43 @@ fn slash_marks_folders_at_every_depth_but_not_files() {
         "a/  work"
     );
 }
+
+#[test]
+fn size_prints_every_match_sorted_by_size_across_levels_with_ties_in_the_walks_order() {
+    // [Step] Make tagged files of different sizes at several depths, two of the same size, and a tagged folder
+    let sandbox = Sandbox::new();
+    sandbox.folder("a/deep", &["work"]);
+    for (path, bytes) in [
+        ("top.txt", 10),
+        ("a/big.txt", 1000),
+        ("a/deep/mid.txt", 100),
+        ("same.txt", 100),
+    ] {
+        sandbox.file_with_size(path, bytes, &["work"]);
+    }
+
+    // [Step] Expect -S and --size to list largest first, the folder last, and equal sizes in breadth-first order
+    for flag in ["-S", "--size"] {
+        assert_eq!(
+            sandbox.roz(&["find", flag, "work"]).lines(),
+            [
+                "a/big.txt",
+                "same.txt",
+                "a/deep/mid.txt",
+                "top.txt",
+                "a/deep"
+            ],
+            "flag: {flag}"
+        );
+    }
+
+    // [Step] Expect ties to follow the depth-first order with -d, and -t to still show the tags
+    assert_eq!(
+        sandbox.roz(&["find", "-S", "-d", "work"]).lines()[..3],
+        ["a/big.txt", "a/deep/mid.txt", "same.txt"]
+    );
+    assert_eq!(
+        sandbox.roz(&["find", "-S", "-t", "work"]).lines()[0],
+        "a/big.txt  work"
+    );
+}

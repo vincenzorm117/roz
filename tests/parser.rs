@@ -600,3 +600,20 @@ fn find_slash_adds_slashes_in_either_spelling() {
         Some("find: --slash must come before the tags (try 'roz find --slash <tag>')")
     );
 }
+
+#[test]
+fn find_size_sorts_by_size_in_either_spelling() {
+    check_find_flag(
+        &[
+            (&[], false),
+            (&["-S"], true),
+            (&["--size"], true),
+            (&["-d", "-S", "-p"], true),
+        ],
+        |options| options.by_size,
+    );
+    assert_eq!(
+        usage_error(&["find", "work", "-S"]).as_deref(),
+        Some("find: -S must come before the tags (try 'roz find -S <tag>')")
+    );
+}

@@ -113,6 +113,9 @@ pub struct FindOptions {
 
     /// `-p`/`--slash`: add `/` after each folder's path.
     pub slash: bool,
+
+    /// `-S`/`--size`: print the matches sorted by size, largest first, once the search is done.
+    pub by_size: bool,
 }
 
 /// The order `roz find` walks the tree in. Both find the same entries.
@@ -252,12 +255,13 @@ fn find_flag_names() -> Vec<&'static str> {
         NO_TAGS_FLAG_NAMES,
         ALL_FLAG_NAMES,
         SLASH_FLAG_NAMES,
+        SIZE_FLAG_NAMES,
     ]
     .concat()
 }
 
 /// `find-command = "find" , { find-option } , { tag } ;`
-/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" ;`
+/// `find-option = order-option | tags-option | "-a" | "--all" | "-p" | "--slash" | "-S" | "--size" ;`
 /// `order-option = "-b" | "--breadth" | "-d" | "--depth" ;`
 ///
 /// With no tags, every entry matches. The search is breadth-first and tags
@@ -286,6 +290,9 @@ pub fn parse_find(arguments: &mut Arguments) -> Result<Command, UsageError> {
         } else if parse_flag(arguments, SLASH_FLAG_NAMES, false)?.is_some() {
             // [Case] `-p`/`--slash`: add `/` after folder paths
             options.slash = true;
+        } else if parse_flag(arguments, SIZE_FLAG_NAMES, false)?.is_some() {
+            // [Case] `-S`/`--size`: sort the matches by size
+            options.by_size = true;
         } else {
             // [Case] Anything else starts the tags
             break;

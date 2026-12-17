@@ -9,6 +9,7 @@ use crate::foundation::{finder_order, list_directory};
 use crate::output::{print_error, print_line};
 
 /// An entry found while walking the tree.
+#[derive(Clone)]
 struct FoundEntry {
     /// The entry's name, without its folder, to sort by.
     name: String,
@@ -29,18 +30,21 @@ struct FoundEntry {
     /// Whether the entry is a folder, for `-p`: true for a real folder or a
     /// package, false for a file or a symlink (even to a folder), as with `ls -p`.
     is_folder: bool,
+
+    /// The entry's size in bytes, for `-S`. A folder's is 0: its contents aren't added up.
+    size: u64,
 }
 
-/// `roz find [<tag> ...]`: prints every entry at any depth below the current
-/// directory that has every given tag (or every entry, if no tags are given),
-/// as its relative path, followed by its tags if `options.show_tags`
-/// (`-t`/`--tags`). Tags match without regard to case. Hidden entries are
-/// skipped, and hidden folders not searched, unless `options.all`
-/// (`-a`/`--all`). Folder paths end in `/` with `options.slash`
-/// (`-p`/`--slash`). Packages and symlinked folders
-/// aren't entered. Matches are printed as they're found, in the order
-/// `options.order` (`-b`/`--breadth` or `-d`/`--depth`) walks the tree.
-/// Returns the exit code.
+/// `roz find [<option> ...] [<tag> ...]`: prints every entry at any depth
+/// below the current directory that has every given tag (or every entry, if no
+/// tags are given), as its relative path, followed by its tags if
+/// `options.show_tags` (`-t`/`--tags`). Tags match without regard to case.
+/// Hidden entries are skipped, and hidden folders not searched, unless
+/// `options.all` (`-a`/`--all`). Folder paths end in `/` with `options.slash`
+/// (`-p`/`--slash`). Packages and symlinked folders aren't entered. Matches are
+/// printed as they're found, in the order `options.order` (`-b`/`--breadth` or
+/// `-d`/`--depth`) walks the tree, or with `options.by_size` (`-S`/`--size`),
+/// all at the end, largest first. Returns the exit code.
 pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
     // [Step] Lowercase the wanted tags, since Finder matches tags without regard to case; with no tags, every entry matches
     let wanted = lowercased(tags);
@@ -53,14 +57,36 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
         return exit_code;
     };
 
-    // [Step] Walk the tree in the chosen order, printing each match as soon as it's found
+    // [Step] Decide what to do with each match
+    let mut collected: Vec<FoundEntry> = Vec::new();
+    let mut report = |entry: &FoundEntry| {
+        if options.by_size {
+            // [Case] With `-S`/`--size`, collect the matches, since they can only be sorted once all are found
+            collected.push(entry.clone());
+        } else {
+            // [Case] Otherwise, print each match as soon as it's found
+            print_match(entry, options);
+        }
+    };
+
+    // [Step] Walk the tree in the chosen order
     match options.order {
         // [Case] `-b`/`--breadth`, the default: each level before the next
         SearchOrder::BreadthFirst => {
-            search_breadth_first(entries, &wanted, options, &mut exit_code)
+            search_breadth_first(entries, &wanted, options.all, &mut exit_code, &mut report)
         }
         // [Case] `-d`/`--depth`: each folder's contents right after it
-        SearchOrder::DepthFirst => search_depth_first(entries, &wanted, options, &mut exit_code),
+        SearchOrder::DepthFirst => {
+            search_depth_first(entries, &wanted, options.all, &mut exit_code, &mut report)
+        }
+    }
+
+    // [Case] With `-S`/`--size`, print the collected matches largest first, keeping the walk's order between equal sizes
+    if options.by_size {
+        collected.sort_by_key(|entry| std::cmp::Reverse(entry.size));
+        for entry in &collected {
+            print_match(entry, options);
+        }
     }
 
     // [Step] Exit with 1 if any folder or entry couldn't be read, otherwise 0
@@ -69,14 +95,15 @@ pub fn run_find(tags: &[String], options: &FindOptions) -> i32 {
 
 /// Walks the tree breadth-first from `entries`, the starting directory's
 /// entries: every entry one level down, then two levels down, and so on.
-/// Prints each entry that has every `wanted` tag, and searches hidden folders
-/// if `options.all`. Uses a queue, so a whole
-/// level is held at once.
+/// Passes each entry that has every `wanted` tag to `report`, and searches
+/// hidden folders if `include_hidden`. Uses a queue, so a whole level is held
+/// at once.
 fn search_breadth_first(
     entries: Vec<FoundEntry>,
     wanted: &HashSet<String>,
-    options: &FindOptions,
+    include_hidden: bool,
     exit_code: &mut i32,
+    report: &mut dyn FnMut(&FoundEntry),
 ) {
     // [Step] Queue the starting entries in name order; `next` is the front of the queue
     let mut queue = entries;
@@ -86,13 +113,16 @@ fn search_breadth_first(
     while next < queue.len() {
         let entry = &queue[next];
         next += 1;
-
-        print_if_match(entry, wanted, options);
+        report_if_match(entry, wanted, report);
 
         // [Case] If the entry is a folder to look inside, queue its children in name order behind the current level
         if entry.descends
-            && let Some(children) =
-                read_children(&entry.location, Some(&entry.path), options.all, exit_code)
+            && let Some(children) = read_children(
+                &entry.location,
+                Some(&entry.path),
+                include_hidden,
+                exit_code,
+            )
         {
             queue.extend(children);
         }
@@ -107,38 +137,47 @@ fn search_breadth_first(
 
 /// Walks the tree depth-first from `entries`, the starting directory's entries,
 /// in pre-order: a folder, then everything inside it, then its next sibling.
-/// Prints each entry that has every `wanted` tag, and searches hidden folders
-/// if `options.all`. Uses a stack, so only the
-/// current path and its siblings are held.
+/// Passes each entry that has every `wanted` tag to `report`, and searches
+/// hidden folders if `include_hidden`. Uses a stack, so only the current path
+/// and its siblings are held.
 fn search_depth_first(
     entries: Vec<FoundEntry>,
     wanted: &HashSet<String>,
-    options: &FindOptions,
+    include_hidden: bool,
     exit_code: &mut i32,
+    report: &mut dyn FnMut(&FoundEntry),
 ) {
     // [Step] Push the starting entries reversed, so the first name is on top
     let mut stack: Vec<FoundEntry> = entries.into_iter().rev().collect();
 
     // [Step] Visit the top entry until the stack is empty
     while let Some(entry) = stack.pop() {
-        print_if_match(&entry, wanted, options);
+        report_if_match(&entry, wanted, report);
 
         // [Case] If the entry is a folder to look inside, push its children reversed, so its first child is visited next
         if entry.descends
-            && let Some(children) =
-                read_children(&entry.location, Some(&entry.path), options.all, exit_code)
+            && let Some(children) = read_children(
+                &entry.location,
+                Some(&entry.path),
+                include_hidden,
+                exit_code,
+            )
         {
             stack.extend(children.into_iter().rev());
         }
     }
 }
 
-/// Prints `entry` if it has every `wanted` tag (lowercased), ignoring case.
-/// An empty `wanted` matches every entry.
-fn print_if_match(entry: &FoundEntry, wanted: &HashSet<String>, options: &FindOptions) {
-    // [Case] If the entry has every wanted tag, print it
+/// Passes `entry` to `report` if it has every `wanted` tag (lowercased),
+/// ignoring case. An empty `wanted` matches every entry.
+fn report_if_match(
+    entry: &FoundEntry,
+    wanted: &HashSet<String>,
+    report: &mut dyn FnMut(&FoundEntry),
+) {
+    // [Case] If the entry has every wanted tag, report it
     if has_every_tag(&entry.tags, wanted) {
-        print_match(entry, options);
+        report(entry);
     }
 }
 
@@ -193,7 +232,7 @@ fn read_children(
 
     let mut children = Vec::new();
 
-    // [Step] Keep each entry's tags, kind, and whether to look inside it
+    // [Step] Keep each entry's tags, kind, size, and whether to look inside it
     for result in listing {
         match result {
             Ok(entry) => {
@@ -203,6 +242,7 @@ fn read_children(
                     path: child_path(&entry.name),
                     descends: is_folder && !entry.is_package,
                     is_folder,
+                    size: if is_folder { 0 } else { entry.size },
                     tags: entry.tags,
                     name: entry.name,
                 });
