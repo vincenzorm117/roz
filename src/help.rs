@@ -1,6 +1,9 @@
+//! `roz help`: the help text.
+
+use crate::output::print_line;
+
 /// The text `roz help`, `roz -h` and `roz --help` print.
-let helpText = """
-Roz: work with Finder tags from the terminal.
+pub const HELP_TEXT: &str = r#"Roz: work with Finder tags from the terminal.
 
 Usage:
   roz [-d <dir>] [ls] [-a] [-p] [-r] [-S] [-t | -T] [<tag> ...]
@@ -41,18 +44,32 @@ Options:
       Show only the names (the default).
 
 Tags match without regard to case. To list entries with a tag named like a
-command, such as 'set', use 'roz ls set'.
-"""
+command, such as 'set', use 'roz ls set'."#;
 
 /// `roz help`, `roz -h`, `roz --help`: prints the help text. Returns the exit code.
-func runHelp() -> Int32 {
-    print(helpText)
-    return 0
+pub fn run_help() -> i32 {
+    print_line(HELP_TEXT);
+    0
 }
 
-/// `roz version`, `roz --version`: prints the version number, such as `0.1.2`
-/// or `dev`. Returns the exit code.
-func runVersion() -> Int32 {
-    print(rozVersion)
-    return 0
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn help_text_mentions_every_command() {
+        // [Step] Check each command's usage line appears in the help
+        for usage in [
+            "[ls]",
+            "find [-b | -d]",
+            "tags",
+            "set <file>",
+            "rm <file>",
+            "clear <file>",
+            "help | -h | --help",
+            "version | --version",
+        ] {
+            assert!(HELP_TEXT.contains(usage), "help text is missing '{usage}'");
+        }
+    }
 }

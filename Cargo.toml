@@ -1,0 +1,20 @@
+[package]
+name = "roz"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Work with Finder tags from the terminal"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "roz"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2.191"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSObjCRuntime", "NSArray", "NSDictionary", "NSError", "NSFileManager", "NSURL", "NSValue", "NSEnumerator", "NSPathUtilities"] }
+unicode-segmentation = "1.14.0"

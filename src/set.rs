@@ -1,70 +1,77 @@
-import Foundation
+//! `roz set`: add tags to files.
+
+use std::path::Path;
+
+use crate::entries::lowercased;
+use crate::foundation::{FoundationError, set_tag_names, tag_names};
+use crate::output::print_error;
 
 /// `roz set <file> [<file> ...] -- <tag> [<tag> ...]`: adds the tags to each file,
 /// keeping the tags (and their colors) it already has. A tag the file already
 /// has, in any case, is left as it is. Every file must exist before any is
 /// tagged. A symlink's target is tagged. Returns the exit code.
-func runSet(tags: [String], files: [String]) -> Int32 {
+pub fn run_set(tags: &[String], files: &[String]) -> i32 {
     // [Case] A tag can't contain a newline, since that separates a tag's name from its color
-    if let bad = tags.first(where: { $0.contains("\n") }) {
-        printError("set: tag can't contain a newline: \(bad.debugDescription)")
-        return 2
+    if let Some(bad) = tags.iter().find(|tag| tag.contains('\n')) {
+        print_error(&format!("set: tag can't contain a newline: {bad:?}"));
+        return 2;
     }
 
     // [Case] If any file is missing, tag nothing (each missing file was already reported)
-    if !allFilesExist(files, for: "set") {
-        return 1
+    if !all_files_exist(files, "set") {
+        return 1;
     }
 
-    var exitCode: Int32 = 0
+    let mut exit_code = 0;
 
     // [Step] Tag each file, carrying on past failures so one bad file doesn't stop the rest
     for file in files {
-        do {
-            try addTags(tags, to: file)
-        } catch {
+        if let Err(error) = add_tags(tags, Path::new(file)) {
             // [Case] If the file can't be tagged, report it and remember the failure
-            printError("set: \(file): \(error.localizedDescription)")
-            exitCode = 1
+            print_error(&format!("set: {file}: {}", error.description));
+            exit_code = 1;
         }
     }
 
     // [Step] Exit with 1 if any file couldn't be tagged, otherwise 0
-    return exitCode
+    exit_code
 }
 
 /// Adds `tags` to the file at `path`, skipping any it already has (ignoring case).
 /// The colors of the tags the file already had are kept.
-private func addTags(_ tags: [String], to path: String) throws {
-    let url = URL(fileURLWithPath: path)
-
+fn add_tags(tags: &[String], path: &Path) -> Result<(), FoundationError> {
     // [Step] Read the file's current tag names
-    var names = try url.resourceValues(forKeys: [.tagNamesKey]).tagNames ?? []
+    let mut names = tag_names(path)?;
 
     // [Step] Note the names it already has, lowercased, since tags match without regard to case
-    var existing = Set(names.map { $0.lowercased() })
+    let mut existing = lowercased(&names);
 
     // [Step] Append each new tag unless the file already has it
-    for tag in tags where !existing.contains(tag.lowercased()) {
-        names.append(tag)
-        existing.insert(tag.lowercased())
+    for tag in tags {
+        if existing.insert(tag.to_lowercase()) {
+            // [Case] The file doesn't have this tag yet: add it
+            names.push(tag.clone());
+        }
     }
 
-    // [Step] Write the names back through NSURL, since URLResourceValues can only set tags on macOS 26 and later
-    try (url as NSURL).setResourceValue(names, forKey: .tagNamesKey)
+    // [Step] Write the names back
+    set_tag_names(path, &names)
 }
 
 /// Whether every file in `files` exists, reporting each one that doesn't as
 /// `roz: <command>: <file>: No such file or directory`. A symlink is followed,
 /// so a broken one counts as missing.
-func allFilesExist(_ files: [String], for command: String) -> Bool {
+pub fn all_files_exist(files: &[String], command: &str) -> bool {
     // [Step] Find the files that don't exist
-    let missing = files.filter { !FileManager.default.fileExists(atPath: $0) }
+    let missing: Vec<&String> = files
+        .iter()
+        .filter(|file| !Path::new(file).exists())
+        .collect();
 
     // [Step] Report each missing file
-    for file in missing {
-        printError("\(command): \(file): No such file or directory")
+    for file in &missing {
+        print_error(&format!("{command}: {file}: No such file or directory"));
     }
 
-    return missing.isEmpty
+    missing.is_empty()
 }

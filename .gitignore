@@ -1,7 +1,2 @@
 .DS_Store
-/.build
-/.swiftpm
-/Packages
-xcuserdata/
-DerivedData/
-*.xcodeproj
+/target
